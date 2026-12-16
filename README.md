@@ -1,0 +1,220 @@
+# geom
+
+Math and collision in C99 that give the same bits on every platform. geom has vectors, 4x4
+matrices, quaternions, trigonometry written without libm, shape tests, sphere sweeps against
+triangles, and a uniform grid over static triangles. It was written for the Sandbox framework's
+core (os/sandbox) and is meant for any project that needs a simulation to replay identically on
+macOS, Windows, Linux, the Wii and the web.
+
+geom doesn't allocate, has no global state and needs nothing but the C library's `sqrtf`. It
+compiles as C99 and as C++11.
+
+## Conventions
+
+- Right-handed, y up, meters, radians.
+- `GeomVec3` is three floats, 12 bytes, 4-byte aligned, with the layout of the framework's
+  `SbxVec3`. `GeomVec4` and `GeomQuat` are four floats.
+- `GeomMat4` is 16 floats, column-major, with the translation in elements 12 to 14, for column
+  vectors (`M * p`), with the layout of `SbxMat4`. `geom_mat4_mul(a, b)` is `a * b`, which
+  applies `b` first.
+- Quaternions are stored x, y, z, w. `geom_quat_mul(a, b)` applies `b` first.
+- Triangles are counter-clockwise seen from the front. Sweeps and ray tests are two-sided
+  unless a function says otherwise.
+- Nothing needs more than 4-byte alignment. The Wii traps on a misaligned float load, so this
+  matters there.
+- Output pointers may point at an input.
+
+`test/test_layout.c` checks the layout against the framework's own headers with static asserts,
+including that the framework's `SbxWorldTri` can be passed straight to geom's strided sweep and
+grid functions.
+
+## Modules
+
+Headers are in `include/geom/`. `geom/geom.h` includes all of them, and each header documents
+its functions.
+
+| Header | What's in it |
+| --- | --- |
+| `types.h` | `GeomVec3`, `GeomVec4`, `GeomQuat`, `GeomMat4`, `GeomAabb`, `GeomSphere`, `GeomPlane`, `GeomTri`, `GeomRay`, `GeomSegment` |
+| `vec.h` | `geom_v3_*`: add, sub, scale, mul, neg, add_scaled, dot, cross, len, len_sq, dist, dist_sq, normalize, normalize_or, lerp, min, max, abs, equal. `geom_v4_*`: add, sub, scale, dot, lerp, from_v3, xyz |
+| `mat4.h` | identity, translation, scaling, rotation_x/y/z, from_trs, mul, mul_affine, transpose, determinant, inverse, affine_inverse, transform_point, transform_dir, transform_v4, project_point, get_translation, look_at, perspective (GL's -1..1 depth or 0..1, chosen explicitly) |
+| `quat.h` | identity, mul, conjugate, inverse, dot, normalize, from_axis_angle, from_mat4, to_mat4, rotate, slerp, nlerp |
+| `trig.h` | `geom_sinf`, `geom_cosf`, `geom_sincosf`, `geom_tanf`, `geom_atanf`, `geom_atan2f`, `geom_asinf`, `geom_acosf` |
+| `shapes.h` | AABB (from points, triangle or sphere; union, expand, overlap, contains, closest point), sphere overlap tests, planes, triangle normal, area and degeneracy, rays, segment closest point |
+| `query.h` | `geom_ray_tri`, `geom_segment_tri`, `geom_ray_aabb`, `geom_segment_aabb`, `geom_closest_point_tri`, `geom_sphere_tri` |
+| `sweep.h` | `geom_sweep_sphere_tri`, `_tris` (an array), `_mesh` (vertices and indices), `_list` (strided records and an index list, such as `sbx_world_tris_in_box`'s output over `sbx_world_static`'s array), `geom_sweep_sphere_sphere` |
+| `grid.h` | `geom_grid_refs_needed`, `geom_grid_build` into caller memory, `geom_grid_box`, `geom_grid_path` (a segment or swept sphere), `geom_grid_ray`, `geom_grid_sweep_sphere` |
+
+A sweep returns the earliest time of impact in [0, 1], the contact point, the unit normal from
+the contact toward the sphere's center, which triangle, and which feature of it (face, edge or
+corner). A sphere that starts out touching a triangle is a hit at t = 0, flagged
+`started_inside`, unless it's moving away from it.
+
+## Determinism
+
+### Build flags
+
+geom gives identical results only when no multiply and add are fused into one rounding.
+
+| Compiler | Flag |
+| --- | --- |
+| GCC, Clang, Emscripten, devkitPPC | `-ffp-contract=off` |
+| clang-cl | `/clang:-ffp-contract=off` |
+| MSVC | `/fp:precise` (the default), and never `/fp:contract` or `/fp:fast` |
+
+geom's CMake target sets the right one as a PUBLIC compile option, so it applies to geom's
+sources and to every target that links geom. **If you compile geom's `.c` files into your own
+project without its CMake target, you must add the flag yourself.** Without it, GCC fuses by
+default in its GNU modes, and Clang does on ARM. A fused multiply-add on the Wii or on arm64
+then changes the results, and the determinism digests stop matching. Building by hand with
+`-ffp-contract=fast` changes four of the five digests. Never build geom with `-ffast-math` or
+anything that implies it. The MSVC line hasn't been tested, since no MSVC is at hand; the
+Windows build here uses llvm-mingw's Clang.
+
+### Floating-point environment
+
+geom assumes round-to-nearest and IEEE denormals (no flush to zero). libogc starts a Wii
+program's main thread with FPSCR[NI] set, which flushes denormals. Clear it with
+`__asm__ volatile("mtfsb0 29")` on each thread that uses geom, as `test/wii/wii_main.c` does.
+With NI left set, the trig digest no longer matches.
+
+### Trigonometry
+
+The C library's `sinf` and its relatives differ between platforms in the last bit, so geom has
+its own. They're built from `+ - * /` and `sqrtf`, all of which IEEE 754 defines exactly. Each
+function works in double inside and rounds to float once at the end. Doubles are IEEE binary64
+on every target here, the Wii's Broadway included.
+
+- sin, cos and tan reduce the argument to [-pi/4, pi/4]. Below 2^18 they use Cody and Waite's
+  method with pi/2 split into three doubles. From 2^18 up they use Payne and Hanek's, done
+  exactly in 64-bit integer arithmetic with a 96-bit window of 2/pi. The result is accurate
+  for every finite float, 1e38 included.
+- atan reduces to atan(i/8) plus a short series. asin and acos go through atan, with
+  sqrt(1 - x^2) from `sqrtf` and one Newton step in double.
+- The constants come from `scripts/gen_trig_constants.py`, which works pi out from Machin's
+  formula in integer arithmetic.
+
+Accuracy against the C library's double-precision functions on macOS arm64. The sweeps cover
+4 million evenly spaced arguments in the main range, every 251st float bit pattern of both
+signs, dense runs around 2^18, 1e9 and 1e30, and the floats nearest multiples of pi/2 up to
+8.5e37 (`test/test_trig.c`, run with `-v`):
+
+| Function | Arguments | Max error | Not the correctly rounded float |
+| --- | ---: | ---: | ---: |
+| sin | 21,245,616 | 0.5000000 ulp | 1 |
+| cos | 21,245,616 | 0.4999999 ulp | 0 |
+| tan | 21,245,616 | 0.4999999 ulp | 0 |
+| atan | 21,044,583 | 0.4999999 ulp | 0 |
+| atan2 | 288,233,136 pairs | 0.5000000 ulp | 0 |
+| asin | 21,044,583 | 0.5000000 ulp | 0 |
+| acos | 21,044,583 | 0.5000000 ulp | 0 |
+
+The one sin result that isn't the rounded reference is at x = -2.48638916, where the true value
+sits within about 1e-7 ulp of halfway between two floats. The test fails if any function goes
+over 0.52 ulp. Linux arm64 (glibc), Windows (UCRT) and Emscripten (musl) give the same table
+against their own libm.
+
+Special values follow C99 Annex F. Which NaN comes out of a NaN result isn't specified, since
+hardware differs on a NaN's sign and payload.
+
+### The digest test
+
+`test/determinism.c` runs every function over a large fixed set of inputs and hashes the bit
+patterns of the results with FNV-1a, in five sections: trig; vectors, matrices and
+quaternions; shapes and queries; sweeps; and the grid. The trig section alone covers 2^20 bit patterns spread
+over all floats and 2^19 evenly spaced arguments. Inputs come from integer arithmetic only, with
+one random draw per statement, since C doesn't fix the order a call's arguments are evaluated
+in. NaNs are hashed as one value. The expected digests are checked into the test.
+
+| Platform | Compiler | How it ran | Result |
+| --- | --- | --- | --- |
+| macOS arm64 | Apple Clang 21 | ctest, at -O0, -O2 and -O3 | all match |
+| Linux arm64 (Debian trixie, as for the Retroid Nova) | GCC 14.2 | `scripts/run_nova_docker.sh`, all of ctest in lib/jak2's nova-dev image | all match |
+| Windows x64 | llvm-mingw Clang | every test program under CrossOver through platforms/windows `tools/winrun.py` | all match |
+| WebAssembly | Emscripten 6.0.13 | ctest under node | all match |
+| Wii (Broadway) | devkitPPC GCC | `scripts/run_wii.sh`, headless Dolphin through lib/jak2's `tools/wii_run.py` | all match |
+
+The Wii run was in Dolphin only. Dolphin emulates Broadway's FPU closely, but a run on a real
+Wii would settle it.
+
+If a change to geom is meant to change results, update the digests in `test/determinism.c` from
+one platform and confirm the others match the new values.
+
+## Building
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+cd build && ctest --output-on-failure
+```
+
+Tests build by default when geom is the top-level project. In another project,
+`add_subdirectory(geom)` and link `geom` (or `geom::geom`). The flag above comes with it.
+
+`test_layout` needs the framework's headers and is skipped when it doesn't find them. Point
+`GEOM_SANDBOX_INCLUDE` at `os/sandbox/include` if they're somewhere other than
+`../../os/sandbox/include`. They're only read for the layout checks; geom itself doesn't
+depend on the framework.
+
+`test_cxx` compiles every geom source as C++11 into a separate library and runs a C++
+program against it.
+
+Other platforms:
+
+- `scripts/run_nova_docker.sh`: Linux arm64 in the nova-dev docker image.
+- `scripts/run_wii.sh`: builds the digest test as a DOL with devkitPro's Wii toolchain and runs
+  it in headless Dolphin.
+- Windows: configure with platforms/windows' llvm-mingw toolchain file
+  (`toolchains/env.sh` sets `WINDOWS_TOOLCHAIN_FILE`) and run the test programs with
+  `tools/winrun.py`.
+- Emscripten: `emcmake cmake -S . -B build-wasm`, then `ctest` in that folder.
+
+## The grid and the framework's world.c
+
+`geom/grid.h` starts from the grid in os/sandbox `src/world.c`. These are kept:
+
+- The layout: a grid over x and z with the same number of cells along each side (64 by
+  default), cell sizes from the triangles' extent, a minimum span of 0.001, and points beyond
+  the edge clamped into the edge cells. `cell_start` has one more entry than there are cells,
+  and each cell lists its triangles in increasing index order.
+- The build: a triangle goes in every cell its x-z bounding box touches. When the entries won't
+  fit it fails with the grid left empty (`GEOM_GRID_FULL`, like `SBX_ERR_FULL`).
+- Box queries return the same triangles in the same order as `sbx_world_tris_in_box`.
+  `test/test_grid.c` checks this against a copy of world.c's stamp-based loop over 2000 random
+  boxes.
+- `geom_grid_ray` is `sbx_world_ray`'s static half: the same Möller-Trumbore test and
+  tolerance, the earliest t with the first visited winning a tie, and the normal turned toward
+  the segment's start with the `back` flag.
+
+These are different:
+
+1. **No stamps.** world.c keeps a stamp per triangle so a query reports each one once, and the
+   query writes to the world. geom reports a triangle only from the first cell, in visiting
+   order, that both lists it and is in the query's area, which it finds from the triangle's
+   corners. Queries take a `const GeomGrid*`, can run at the same time on several threads, and
+   need no per-triangle memory.
+2. **Caller memory.** world.c takes its arrays from an arena and sizes the entry list as
+   `max_tri_refs`, or four times `max_tris`. geom takes `cell_start` and `refs` from the caller,
+   and `geom_grid_refs_needed` gives the exact count first.
+3. **Paths visit fewer cells.** world.c's ray visits every cell in the segment's x-z bounding
+   box. `geom_grid_path`, `geom_grid_ray` and `geom_grid_sweep_sphere` visit, row by row, only
+   the cells within the radius (plus a hundredth of a cell for rounding) of the path. On a long
+   diagonal that's far fewer cells. The order is still row-major, but a triangle's first visited
+   cell can come later than in world.c. When two triangles are hit at exactly the same t, the
+   tie can go to a different one.
+4. **Paths filter by bounding box.** Path candidates have to touch the swept volume's bounding
+   box. world.c's ray tests every triangle in its cells.
+5. **Flags are optional.** The records can be any struct that starts with three corners.
+   `flags_offset` names where a `uint32_t` of flags sits for `skip_flags`, so `SbxWorldTri`
+   works as is (`offsetof(SbxWorldTri, flags)`).
+6. **NaN handling.** world.c's ray test lets a NaN determinant or t through as a hit
+   candidate. geom rejects them, and a path query with a NaN or infinite end finds nothing.
+7. **Normals elsewhere.** `geom_grid_ray` computes its normal the way world.c does, dividing by
+   the length. `geom_tri_normal` and the sweeps multiply by the reciprocal of the length, which
+   can differ in the last bit.
+
+The solids, water, bodies and touch list in world.c are outside geom's scope.
+
+## License
+
+MIT; see LICENSE. docs/provenance.md says what each module was written from.
