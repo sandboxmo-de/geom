@@ -6,6 +6,9 @@
 #
 # program is geom_determinism_wii unless given; geom_bench_grid_wii runs the grid timing.
 #
+# The program runs from a card folder laid out by scripts/wii_card.sh, and what it writes to the
+# card (bench.txt for the grid timing) is in local/wii/card/apps/geomgrid afterwards.
+#
 # The build goes to local/build-wii, the run's files to local/wii/run (osreport.txt has the
 # program's output), and the digest lines are printed at the end.
 set -eu
@@ -28,7 +31,8 @@ if [ -f "$scan" ]; then python3 -I "$scan" "$build/test/$program.elf" || true; f
 card=$here/local/wii/card
 out=$here/local/wii/run
 rm -rf "$card" "$out"
-mkdir -p "$card"
-python3 -I "$jak2/tools/wii_run.py" --card "$card" --out "$out" --dol "$dol" --timeout "$timeout" --video Null \
+DOL="$dol" "$here/scripts/wii_card.sh" "$card" > /dev/null
+python3 -I "$jak2/tools/wii_run.py" --card "$card" --out "$out" --dol "$card/apps/geomgrid/boot.dol" --timeout "$timeout" --video Null \
   > "$out.log" 2>&1 || true
 grep -E "geom (digest|determinism|wii)|bench_grid" "$out/osreport.txt" || { echo "no output; see $out"; exit 1; }
+[ -f "$card/apps/geomgrid/bench.txt" ] && echo "bench.txt: $card/apps/geomgrid/bench.txt"

@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<app version="1">
+  <name>geom grid benchmark</name>
+  <coder>geom</coder>
+  <version>0.2.1</version>
+  <short_description>Times geom's grid box query</short_description>
+  <long_description>Times geom_grid_box against two hand-written loops over a 20,000-box set and shows the result on screen. It takes a few seconds. The same text is written to sd:/apps/geomgrid/bench.txt. Press HOME on a Wii Remote, or RESET, to exit.</long_description>
+  <no_ios_reload/>
+</app>

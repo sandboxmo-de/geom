@@ -14,6 +14,7 @@
  * on the Wii) so the same mesh and boxes run everywhere. */
 #include "bench_grid.h"
 
+#include <stdarg.h>
 #include <stdio.h>
 #include <string.h>
 
@@ -220,6 +221,21 @@ static void run_world_inline(uint32_t n) {
   sink = total;
 }
 
+static void (*output_fn)(const char* line);
+
+void geom_bench_set_output(void (*fn)(const char* line)) { output_fn = fn; }
+
+/* One line of output, formatted here so a caller's hook gets it whole. */
+static void say(const char* fmt, ...) {
+  char line[256];
+  va_list ap;
+  va_start(ap, fmt);
+  vsnprintf(line, sizeof line, fmt, ap);
+  va_end(ap);
+  if (output_fn) output_fn(line);
+  else fputs(line, stdout);
+}
+
 int geom_bench_grid(uint32_t queries, int passes, BenchClock clock_ns) {
   if (queries > MAX_QUERIES) queries = MAX_QUERIES;
   make_mesh();
@@ -232,7 +248,7 @@ int geom_bench_grid(uint32_t queries, int passes, BenchClock clock_ns) {
   d.cells = CELLS;
   uint32_t need = geom_grid_refs_needed(&d);
   if (need > MAX_REFS || geom_grid_build(&d, cell_start, refs, MAX_REFS, &grid) != GEOM_GRID_OK) {
-    printf("bench_grid: the grid needs %lu entries, more than %d\n", (unsigned long)need, MAX_REFS);
+    say("bench_grid: the grid needs %lu entries, more than %d\n", (unsigned long)need, MAX_REFS);
     return 1;
   }
 
@@ -245,7 +261,7 @@ int geom_bench_grid(uint32_t queries, int passes, BenchClock clock_ns) {
     b = world_box_inline(&grid, box_lo[i], box_hi[i], 0, out_b);
     same = same && a == b && memcmp(out_a, out_b, (a < OUT_CAP ? a : OUT_CAP) * sizeof(uint32_t)) == 0;
     if (!same) {
-      printf("bench_grid: query %lu differs\n", (unsigned long)i);
+      say("bench_grid: query %lu differs\n", (unsigned long)i);
       return 1;
     }
     found += a;
@@ -266,10 +282,10 @@ int geom_bench_grid(uint32_t queries, int passes, BenchClock clock_ns) {
         cells++;
       }
   }
-  printf("bench_grid: %lu triangles, %lu list entries in %dx%d cells of %.1f m, %lu boxes\n",
+  say("bench_grid: %lu triangles, %lu list entries in %dx%d cells of %.1f m, %lu boxes\n",
          (unsigned long)num_tris, (unsigned long)grid.num_refs, CELLS, CELLS, (double)(1.0f / grid.cells_per_x),
          (unsigned long)queries);
-  printf("bench_grid: per box, %.2f cells, %.1f list entries visited, %.1f distinct triangles in them, %.2f found\n",
+  say("bench_grid: per box, %.2f cells, %.1f list entries visited, %.1f distinct triangles in them, %.2f found\n",
          (double)cells / queries, (double)visited / queries, (double)distinct / queries, (double)found / queries);
 
   uint64_t best_geom = ~0ull, best_world = ~0ull, best_inline = ~0ull;
@@ -285,9 +301,9 @@ int geom_bench_grid(uint32_t queries, int passes, BenchClock clock_ns) {
     if (t2 - t1 < best_world) best_world = t2 - t1;
     if (t3 - t2 < best_inline) best_inline = t3 - t2;
   }
-  printf("bench_grid: ns per box, best of %d passes\n", passes);
-  printf("bench_grid:   geom_grid_box                  %8.1f\n", (double)best_geom / queries);
-  printf("bench_grid:   stamp loop, as in test_grid.c  %8.1f\n", (double)best_world / queries);
-  printf("bench_grid:   stamp loop, box test inline    %8.1f\n", (double)best_inline / queries);
+  say("bench_grid: ns per box, best of %d passes\n", passes);
+  say("bench_grid:   geom_grid_box                  %8.1f\n", (double)best_geom / queries);
+  say("bench_grid:   stamp loop, as in test_grid.c  %8.1f\n", (double)best_world / queries);
+  say("bench_grid:   stamp loop, box test inline    %8.1f\n", (double)best_inline / queries);
   return 0;
 }

@@ -187,7 +187,10 @@ Other platforms:
 
 - `scripts/run_nova_docker.sh`: Linux arm64 in the nova-dev docker image.
 - `scripts/run_wii.sh`: builds the digest test as a DOL with devkitPro's Wii toolchain and runs
-  it in headless Dolphin.
+  it in headless Dolphin. `scripts/run_wii.sh 600 geom_bench_grid_wii` runs the grid timing.
+- `scripts/wii_card.sh [dir]`: lays out `apps/geomgrid/{boot.dol,meta.xml}` for the Homebrew
+  Channel (default `local/card`). The timing shows its result on the TV and writes
+  `sd:/apps/geomgrid/bench.txt`; started from a loader it waits for HOME or RESET.
 - Windows: configure with platforms/windows' llvm-mingw toolchain file
   (`toolchains/env.sh` sets `WINDOWS_TOOLCHAIN_FILE`) and run the test programs with
   `tools/winrun.py`.

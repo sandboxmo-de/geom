@@ -5,6 +5,12 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits. A fix that changes no result raises
 the patch number.
 
+## Unreleased
+
+- The Wii grid benchmark runs from the Homebrew Channel: it shows the result on the TV, writes
+  `sd:/apps/geomgrid/bench.txt` and waits for HOME or RESET. `scripts/wii_card.sh` lays out the
+  card folder. The Wii targets build with `-mstrict-align`. The library's results are unchanged.
+
 ## 0.2.1 (2026-12-16)
 
 - `GEOM_VERSION_NUMBER` has no casts, so `#if GEOM_VERSION_NUMBER >= ...` works. Its value is

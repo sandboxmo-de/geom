@@ -28,6 +28,12 @@ set(GEOM_SOURCES
   src/grid.c
   src/version.c)
 
+# GCC may merge byte reads into a wider load at an odd address; Broadway traps on a float load
+# there and Dolphin doesn't.
+if(NINTENDO_WII)
+  add_compile_options(-mstrict-align)
+endif()
+
 add_library(geom STATIC ${GEOM_SOURCES})
 target_include_directories(geom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(geom PUBLIC ${GEOM_FP_FLAGS})
