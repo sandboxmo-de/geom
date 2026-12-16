@@ -1,0 +1,23 @@
+# Changelog
+
+geom follows semantic versioning. A new function raises the minor number. Any change to what
+an existing function returns, and so to a determinism digest, raises the major number, since
+code that replays recorded inputs depends on those bits. A fix that changes no result raises
+the patch number.
+
+## 0.2.0 (2026-12-16)
+
+- `geom_exp2f` in the new `geom/exp.h`: 2^x over the whole float range, correctly rounded on
+  every float in [-150, 128] against double libm, with integer x exact.
+- A sixth determinism digest section for exp2. The other five digests are unchanged.
+- `GEOM_VERSION_MAJOR`, `_MINOR`, `_PATCH`, `GEOM_VERSION`, `GEOM_VERSION_NUMBER` and
+  `geom_version()`.
+- `geom_grid_box` tests each list entry against the box before working out whether the triangle
+  was already reported from an earlier cell. Same results in the same order; about 16% faster
+  on the Mac for player-sized boxes, and a third of the emulated cycles in Dolphin.
+  `test/bench_grid.c` times it.
+
+## 0.1.0
+
+The first release: vectors, 4x4 matrices, quaternions, trigonometry without libm, shape tests,
+sphere sweeps, and the uniform grid, with five determinism digest sections.

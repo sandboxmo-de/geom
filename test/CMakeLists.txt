@@ -25,6 +25,7 @@ geom_test(test_exp test_exp.c)
 geom_test(test_query_sweep test_query_sweep.c)
 geom_test(test_grid test_grid.c)
 geom_test(test_determinism test_determinism.c determinism.c)
+geom_test(test_version test_version.c)
 # the full error sweep takes a few seconds; give slow emulated runs room
 set_tests_properties(test_trig test_exp test_determinism PROPERTIES TIMEOUT 1200)
 

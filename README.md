@@ -272,6 +272,18 @@ of those too, so the remaining gap to the in-place stamp loop is in that per-ent
 Storing each triangle's cell range at build time would only save work on the 3 or so entries
 that pass it, which isn't worth asking callers for more memory.
 
+## Versions
+
+`geom/geom.h` defines `GEOM_VERSION_MAJOR`, `GEOM_VERSION_MINOR`, `GEOM_VERSION_PATCH`, the
+string `GEOM_VERSION` and `GEOM_VERSION_NUMBER` (major << 16 | minor << 8 | patch), and
+`geom_version()` returns the number the library was built with. CHANGELOG.md lists the releases,
+and each is tagged `vX.Y.Z`.
+
+New functions arrive in a minor release. Any change to a determinism digest means a major
+release, even when the change is a fix, because a digest only moves when some existing function
+returns different bits, and that breaks replays recorded against the old ones. A change that
+leaves every result alone, such as making something faster, is a patch release.
+
 ## License
 
 MIT; see LICENSE. docs/provenance.md says what each module was written from.

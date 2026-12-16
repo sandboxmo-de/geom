@@ -33,8 +33,26 @@
 #include "geom/sweep.h"
 #include "geom/grid.h"
 
+/* The version, in semantic versioning terms (CHANGELOG.md): a new function raises the minor
+ * number, and any change to what an existing function returns, which shows up as a changed
+ * determinism digest, raises the major number. GEOM_VERSION_NUMBER packs it as
+ * major << 16 | minor << 8 | patch for comparisons, and geom_version() returns the number the
+ * library was compiled with, which differs from the header's if the two are out of step. */
 #define GEOM_VERSION_MAJOR 0
-#define GEOM_VERSION_MINOR 1
+#define GEOM_VERSION_MINOR 2
 #define GEOM_VERSION_PATCH 0
+#define GEOM_VERSION "0.2.0"
+#define GEOM_VERSION_NUMBER \
+  ((uint32_t)GEOM_VERSION_MAJOR << 16 | (uint32_t)GEOM_VERSION_MINOR << 8 | (uint32_t)GEOM_VERSION_PATCH)
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+uint32_t geom_version(void);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

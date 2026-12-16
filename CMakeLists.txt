@@ -1,5 +1,8 @@
 cmake_minimum_required(VERSION 3.16)
-project(geom VERSION 0.1.0 LANGUAGES C)
+# the version is GEOM_VERSION in include/geom/geom.h
+file(STRINGS "${CMAKE_CURRENT_SOURCE_DIR}/include/geom/geom.h" geom_version_line REGEX "^#define GEOM_VERSION \"")
+string(REGEX REPLACE "^#define GEOM_VERSION \"([0-9.]+)\".*" "\\1" geom_version "${geom_version_line}")
+project(geom VERSION ${geom_version} LANGUAGES C)
 
 # geom's results are only the same everywhere when no compiler fuses a multiply and an add
 # (include/geom/geom.h). The flag is PUBLIC, so code that links geom gets it too: anything that
@@ -22,7 +25,8 @@ set(GEOM_SOURCES
   src/shapes.c
   src/query.c
   src/sweep.c
-  src/grid.c)
+  src/grid.c
+  src/version.c)
 
 add_library(geom STATIC ${GEOM_SOURCES})
 target_include_directories(geom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
