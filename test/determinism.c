@@ -19,6 +19,7 @@ static const uint64_t expected[] = {
     0x595babc338672525ull, /* shapes and queries */
     0x1bbf17d9c75b19c8ull, /* sweeps */
     0x69faef0743461e2full, /* grid */
+    0xb9948aed26483238ull, /* exp2 */
 };
 
 typedef struct Hash {
@@ -305,6 +306,14 @@ static void section_grid(Hash* s) {
   }
 }
 
+static void section_exp2(Hash* s) {
+  /* 2^20 bit patterns spread over all of them, every 1/4096 over [-152, 130), and every 1/65536
+   * over [-10, 10) where callers use it */
+  for (uint32_t i = 0; i < (1u << 20); i++) hash_f(s, geom_exp2f(from_bits(i * 4099u + 17u)));
+  for (int32_t i = -152 * 4096; i < 130 * 4096; i++) hash_f(s, geom_exp2f((float)i * (1.0f / 4096.0f)));
+  for (int32_t i = -10 * 65536; i < 10 * 65536; i++) hash_f(s, geom_exp2f((float)i * (1.0f / 65536.0f)));
+}
+
 typedef struct Section {
   const char* name;
   void (*run)(Hash* s);
@@ -316,6 +325,7 @@ static const Section sections[] = {
     {"shapes and queries", section_query},
     {"sweeps", section_sweep},
     {"grid", section_grid},
+    {"exp2", section_exp2},
 };
 
 int geom_determinism_run(int print_all) {

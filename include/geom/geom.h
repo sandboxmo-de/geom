@@ -27,6 +27,7 @@
 #include "geom/mat4.h"
 #include "geom/quat.h"
 #include "geom/trig.h"
+#include "geom/exp.h"
 #include "geom/shapes.h"
 #include "geom/query.h"
 #include "geom/sweep.h"

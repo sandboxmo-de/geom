@@ -18,11 +18,12 @@ endfunction()
 
 geom_test(test_vec_mat_quat test_vec_mat_quat.c)
 geom_test(test_trig test_trig.c)
+geom_test(test_exp test_exp.c)
 geom_test(test_query_sweep test_query_sweep.c)
 geom_test(test_grid test_grid.c)
 geom_test(test_determinism test_determinism.c determinism.c)
 # the full error sweep takes a few seconds; give slow emulated runs room
-set_tests_properties(test_trig test_determinism PROPERTIES TIMEOUT 1200)
+set_tests_properties(test_trig test_exp test_determinism PROPERTIES TIMEOUT 1200)
 
 # The layout check needs the framework's headers. Nothing of the framework is built or linked.
 set(GEOM_SANDBOX_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/../../../os/sandbox/include"

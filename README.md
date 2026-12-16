@@ -1,7 +1,7 @@
 # geom
 
 Math and collision in C99 that give the same bits on every platform. geom has vectors, 4x4
-matrices, quaternions, trigonometry written without libm, shape tests, sphere sweeps against
+matrices, quaternions, trigonometry and a base-2 exponential written without libm, shape tests, sphere sweeps against
 triangles, and a uniform grid over static triangles. It was written for the Sandbox framework's
 core (os/sandbox) and is meant for any project that needs a simulation to replay identically on
 macOS, Windows, Linux, the Wii and the web.
@@ -40,6 +40,7 @@ its functions.
 | `mat4.h` | identity, translation, scaling, rotation_x/y/z, from_trs, mul, mul_affine, transpose, determinant, inverse, affine_inverse, transform_point, transform_dir, transform_v4, project_point, get_translation, look_at, perspective (GL's -1..1 depth or 0..1, chosen explicitly) |
 | `quat.h` | identity, mul, conjugate, inverse, dot, normalize, from_axis_angle, from_mat4, to_mat4, rotate, slerp, nlerp |
 | `trig.h` | `geom_sinf`, `geom_cosf`, `geom_sincosf`, `geom_tanf`, `geom_atanf`, `geom_atan2f`, `geom_asinf`, `geom_acosf` |
+| `exp.h` | `geom_exp2f` |
 | `shapes.h` | AABB (from points, triangle or sphere; union, expand, overlap, contains, closest point), sphere overlap tests, planes, triangle normal, area and degeneracy, rays, segment closest point |
 | `query.h` | `geom_ray_tri`, `geom_segment_tri`, `geom_ray_aabb`, `geom_segment_aabb`, `geom_closest_point_tri`, `geom_sphere_tri` |
 | `sweep.h` | `geom_sweep_sphere_tri`, `_tris` (an array), `_mesh` (vertices and indices), `_list` (strided records and an index list, such as `sbx_world_tris_in_box`'s output over `sbx_world_static`'s array), `geom_sweep_sphere_sphere` |
@@ -67,7 +68,7 @@ sources and to every target that links geom. **If you compile geom's `.c` files 
 project without its CMake target, you must add the flag yourself.** Without it, GCC fuses by
 default in its GNU modes, and Clang does on ARM. A fused multiply-add on the Wii or on arm64
 then changes the results, and the determinism digests stop matching. Building by hand with
-`-ffp-contract=fast` changes four of the five digests. Never build geom with `-ffast-math` or
+`-ffp-contract=fast` changes four of the six digests (all but trig and exp2) on macOS arm64. Never build geom with `-ffast-math` or
 anything that implies it. The MSVC line hasn't been tested, since no MSVC is at hand; the
 Windows build here uses llvm-mingw's Clang.
 
@@ -117,11 +118,34 @@ against their own libm.
 Special values follow C99 Annex F. Which NaN comes out of a NaN result isn't specified, since
 hardware differs on a NaN's sign and payload.
 
+### Exponential
+
+`geom_exp2f` is built the same way: `+ - * /` in double and one rounding to float. It splits x
+into the nearest integer k and a remainder r in [-1/2, 1/2], computes 2^r as 1 + r q(r) with a
+degree-10 polynomial q, and multiplies by 2^k, which it puts together from the exponent bits.
+q is a Chebyshev economization of the Taylor series of (2^r - 1) / r, fitted by
+`scripts/gen_exp_constants.py` with ln 2 summed from its atanh series in exact rationals. The
+fit's error is about 2e-17 of the result. Because r = 0 for integer x, every integer gives its
+power of two exactly, and exp2f(0) is exactly 1. From x = 128 up the result is +infinity; below
+-126 it goes through the denormals and reaches +0 at x = -150, where 2^-150 is a tie that rounds
+to even.
+
+Every float in [-150, 128] of both signs, against the C library's double `exp2`
+(`test/test_exp.c`, run with `-v`; the default ctest run takes every 61st):
+
+| Arguments | Count | Max error | Not the correctly rounded float |
+| --- | ---: | ---: | ---: |
+| [-150, 128] | 2,249,588,738 | 0.5000000 ulp | 0 |
+| [-10, 10] | 2,185,232,386 | 0.5000000 ulp | 0 |
+
+So on every float in that range it gives the correctly rounded result. macOS arm64, Linux
+arm64 (glibc), Windows (UCRT) and Emscripten (musl) all give this table against their own libm.
+
 ### The digest test
 
 `test/determinism.c` runs every function over a large fixed set of inputs and hashes the bit
-patterns of the results with FNV-1a, in five sections: trig; vectors, matrices and
-quaternions; shapes and queries; sweeps; and the grid. The trig section alone covers 2^20 bit patterns spread
+patterns of the results with FNV-1a, in six sections: trig; vectors, matrices and
+quaternions; shapes and queries; sweeps; the grid; and exp2. The trig section alone covers 2^20 bit patterns spread
 over all floats and 2^19 evenly spaced arguments. Inputs come from integer arithmetic only, with
 one random draw per statement, since C doesn't fix the order a call's arguments are evaluated
 in. NaNs are hashed as one value. The expected digests are checked into the test.

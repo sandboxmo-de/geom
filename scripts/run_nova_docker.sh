@@ -20,4 +20,6 @@ docker run --rm --platform linux/arm64 --network none \
     cmake --build /tmp/b 2>&1 | grep -E "warning|error" || true
     cd /tmp/b && ctest --output-on-failure
     /tmp/b/test/test_trig -v | tail -8
+    /tmp/b/test/test_exp -v
+    /tmp/b/test/test_determinism
   ' 2>&1 | tee "$here/local/nova-ctest.log"

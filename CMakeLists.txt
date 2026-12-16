@@ -18,6 +18,7 @@ set(GEOM_SOURCES
   src/mat4.c
   src/quat.c
   src/trig.c
+  src/exp.c
   src/shapes.c
   src/query.c
   src/sweep.c
