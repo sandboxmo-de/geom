@@ -5,6 +5,11 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits. A fix that changes no result raises
 the patch number.
 
+## 0.2.1 (2026-12-16)
+
+- `GEOM_VERSION_NUMBER` has no casts, so `#if GEOM_VERSION_NUMBER >= ...` works. Its value is
+  unchanged.
+
 ## 0.2.0 (2026-12-16)
 
 - `geom_exp2f` in the new `geom/exp.h`: 2^x over the whole float range, correctly rounded on
