@@ -1,10 +1,13 @@
 # geom's tests. On the host they run under ctest. For the Wii (devkitPro's Wii.cmake) only the
-# determinism digest is built, as a DOL; test/wii/run_wii.sh runs it in Dolphin.
+# determinism digest and the grid timing are built, as DOLs; scripts/run_wii.sh runs them in Dolphin.
 
 if(NINTENDO_WII)
   add_executable(geom_determinism_wii wii/wii_main.c determinism.c)
   target_link_libraries(geom_determinism_wii PRIVATE geom)
   ogc_create_dol(geom_determinism_wii)
+  add_executable(geom_bench_grid_wii wii/bench_main.c bench_grid.c)
+  target_link_libraries(geom_bench_grid_wii PRIVATE geom)
+  ogc_create_dol(geom_bench_grid_wii)
   return()
 endif()
 
@@ -24,6 +27,11 @@ geom_test(test_grid test_grid.c)
 geom_test(test_determinism test_determinism.c determinism.c)
 # the full error sweep takes a few seconds; give slow emulated runs room
 set_tests_properties(test_trig test_exp test_determinism PROPERTIES TIMEOUT 1200)
+
+# The grid timing; built with the tests but not one of them. Run it by hand.
+add_executable(bench_grid bench_grid_main.c bench_grid.c)
+target_link_libraries(bench_grid PRIVATE geom)
+set_target_properties(bench_grid PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
 
 # The layout check needs the framework's headers. Nothing of the framework is built or linked.
 set(GEOM_SANDBOX_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/../../../os/sandbox/include"

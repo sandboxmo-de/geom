@@ -171,9 +171,21 @@ uint32_t geom_grid_box(const GeomGrid* g, GeomVec3 lo, GeomVec3 hi, uint32_t ski
       for (uint32_t i = g->cell_start[c]; i < g->cell_start[c + 1]; i++) {
         uint32_t ti = g->refs[i];
         const GeomVec3* v = geom__tri_at(g->tris, g->stride, ti);
-        Rect t = tri_rect(g, v);
-        if (z != umax(t.z0, q.z0) || x != umax(t.x0, q.x0)) continue; /* reported from an earlier cell */
-        if (skipped(g, ti, skip_flags) || !tri_meets_box(v, lo, hi)) continue;
+        /* Most entries miss the box, so that test comes first. The six compares are joined
+         * with | rather than || so they make one branch that's nearly always taken; as six
+         * branches they mispredict often. */
+        float min_x = min3(v[0].x, v[1].x, v[2].x), min_z = min3(v[0].z, v[1].z, v[2].z);
+        int miss = (int)(max3(v[0].x, v[1].x, v[2].x) < lo.x) | (int)(min_x > hi.x) |
+                   (int)(max3(v[0].y, v[1].y, v[2].y) < lo.y) | (int)(min3(v[0].y, v[1].y, v[2].y) > hi.y) |
+                   (int)(max3(v[0].z, v[1].z, v[2].z) < lo.z) | (int)(min_z > hi.z);
+        if (miss) continue;
+        /* The triangle's first cell in the box is (max(its x0, q.x0), max(its z0, q.z0)), and it
+         * is listed here, so its x0 <= x and z0 <= z. In the box's first row that max is z
+         * whatever its z0, and likewise in the first column, so only a later row or column
+         * needs its first cell worked out. */
+        if (z != q.z0 && cell_of(min_z, g->min_z, g->cells_per_z, g->cells) != z) continue;
+        if (x != q.x0 && cell_of(min_x, g->min_x, g->cells_per_x, g->cells) != x) continue;
+        if (skipped(g, ti, skip_flags)) continue;
         if (out && found < cap) out[found] = ti;
         found++;
       }

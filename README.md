@@ -239,6 +239,39 @@ These are different:
 
 The solids, water, bodies and touch list in world.c are outside geom's scope.
 
+### Box query timing
+
+`test/bench_grid.c` times `geom_grid_box` against the copy of world.c's stamp loop that
+`test/test_grid.c` uses. It isn't part of ctest; run `build/test/bench_grid` by hand. The mesh
+is 40,200 triangles over 640 m by 640 m (terrain quads, props bunched in clusters, mid-sized
+pieces and a few large walls), in 64 by 64 cells of 10 m, with 200,000 boxes of 1 to 4 m placed
+where a player would be. A box visits 1.5 cells and 40 list entries on average and finds 3
+triangles. The program checks that all the queries return the same lists in the same order.
+
+The test's copy calls `geom_aabb_from_points` and `geom_aabb_overlap` for each entry. world.c
+may compile to something tighter, so the program also times the stamp loop with that test
+written out in place. Nanoseconds per box, best of 7 passes on macOS arm64 (Apple Clang, -O3),
+and best of 5 over 20,000 boxes in Dolphin (`scripts/run_wii.sh 600 geom_bench_grid_wii`):
+
+| Query | macOS arm64 | Wii in Dolphin |
+| --- | ---: | ---: |
+| `geom_grid_box` | 335 | 4,400 |
+| stamp loop, as in `test_grid.c` | 740 | 29,000 |
+| stamp loop, box test in place | 270 | 2,160 |
+
+Dolphin advances the Wii's time base by its own count of emulated cycles. It doesn't model
+Broadway's caches or pipeline, and this mesh (1.8 MB of triangles) is far bigger than
+Broadway's 256 KB L2, so the Dolphin column is closer to an instruction count than a time. Only
+the ordering in it means much.
+
+`geom_grid_box` tests each entry against the box first and only then checks whether the
+triangle belongs to an earlier cell. That check is free in the box's first row and column,
+which is most of the cells a player-sized box covers. Most of the time goes to the box test
+itself: of the 40 entries a box visits, 36 are distinct triangles, and the stamp loop tests all
+of those too, so the remaining gap to the in-place stamp loop is in that per-entry test.
+Storing each triangle's cell range at build time would only save work on the 3 or so entries
+that pass it, which isn't worth asking callers for more memory.
+
 ## License
 
 MIT; see LICENSE. docs/provenance.md says what each module was written from.
