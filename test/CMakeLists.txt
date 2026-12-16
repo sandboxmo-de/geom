@@ -1,0 +1,66 @@
+# geom's tests. On the host they run under ctest. For the Wii (devkitPro's Wii.cmake) only the
+# determinism digest is built, as a DOL; test/wii/run_wii.sh runs it in Dolphin.
+
+if(NINTENDO_WII)
+  add_executable(geom_determinism_wii wii/wii_main.c determinism.c)
+  target_link_libraries(geom_determinism_wii PRIVATE geom)
+  ogc_create_dol(geom_determinism_wii)
+  return()
+endif()
+
+
+function(geom_test name)
+  add_executable(${name} ${ARGN})
+  target_link_libraries(${name} PRIVATE geom)
+  set_target_properties(${name} PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+  add_test(NAME ${name} COMMAND ${name})
+endfunction()
+
+geom_test(test_vec_mat_quat test_vec_mat_quat.c)
+geom_test(test_trig test_trig.c)
+geom_test(test_query_sweep test_query_sweep.c)
+geom_test(test_grid test_grid.c)
+geom_test(test_determinism test_determinism.c determinism.c)
+# the full error sweep takes a few seconds; give slow emulated runs room
+set_tests_properties(test_trig test_determinism PROPERTIES TIMEOUT 1200)
+
+# The layout check needs the framework's headers. Nothing of the framework is built or linked.
+set(GEOM_SANDBOX_INCLUDE "${CMAKE_CURRENT_SOURCE_DIR}/../../../os/sandbox/include"
+    CACHE PATH "The Sandbox framework's include folder, for test_layout")
+if(EXISTS "${GEOM_SANDBOX_INCLUDE}/sbx/base.h")
+  geom_test(test_layout test_layout.c)
+  target_include_directories(test_layout PRIVATE "${GEOM_SANDBOX_INCLUDE}")
+else()
+  message(STATUS "geom: no framework headers at ${GEOM_SANDBOX_INCLUDE}; test_layout not built")
+endif()
+
+# C++: every source compiled as C++ into its own library, and a C++ program against it.
+include(CheckLanguage)
+check_language(CXX)
+if(CMAKE_CXX_COMPILER)
+  enable_language(CXX)
+  set(cxx_sources "")
+  foreach(src ${GEOM_SOURCES})
+    get_filename_component(stem ${src} NAME_WE)
+    set(wrapper "${CMAKE_CURRENT_BINARY_DIR}/cxx/${stem}.cpp")
+    file(WRITE "${wrapper}.tmp" "#include \"${PROJECT_SOURCE_DIR}/${src}\"\n")
+    configure_file("${wrapper}.tmp" "${wrapper}" COPYONLY)
+    list(APPEND cxx_sources "${wrapper}")
+  endforeach()
+  add_library(geom_cxx STATIC ${cxx_sources})
+  target_include_directories(geom_cxx PUBLIC ${PROJECT_SOURCE_DIR}/include PRIVATE ${PROJECT_SOURCE_DIR}/src)
+  target_compile_options(geom_cxx PUBLIC ${GEOM_FP_FLAGS})
+  set_target_properties(geom_cxx PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
+  if(NOT MSVC)
+    target_compile_options(geom_cxx PRIVATE -Wall -Wextra -Wpedantic)
+  endif()
+  if(GEOM_LIBM)
+    target_link_libraries(geom_cxx PUBLIC ${GEOM_LIBM})
+  endif()
+  add_executable(test_cxx test_cxx.cpp)
+  target_link_libraries(test_cxx PRIVATE geom_cxx)
+  set_target_properties(test_cxx PROPERTIES CXX_STANDARD 11)
+  add_test(NAME test_cxx COMMAND test_cxx)
+else()
+  message(STATUS "geom: no C++ compiler; test_cxx not built")
+endif()

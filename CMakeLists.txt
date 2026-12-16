@@ -1,0 +1,50 @@
+cmake_minimum_required(VERSION 3.16)
+project(geom VERSION 0.1.0 LANGUAGES C)
+
+# geom's results are only the same everywhere when no compiler fuses a multiply and an add
+# (include/geom/geom.h). The flag is PUBLIC, so code that links geom gets it too: anything that
+# inlines or reimplements geom's arithmetic then rounds the same way.
+if(MSVC AND NOT CMAKE_C_COMPILER_ID MATCHES "Clang")
+  # MSVC contracts only under /fp:contract or /fp:fast, which /fp:precise leaves off
+  set(GEOM_FP_FLAGS /fp:precise)
+elseif(MSVC)
+  set(GEOM_FP_FLAGS /clang:-ffp-contract=off)
+else()
+  set(GEOM_FP_FLAGS -ffp-contract=off)
+endif()
+
+set(GEOM_SOURCES
+  src/vec.c
+  src/mat4.c
+  src/quat.c
+  src/trig.c
+  src/shapes.c
+  src/query.c
+  src/sweep.c
+  src/grid.c)
+
+add_library(geom STATIC ${GEOM_SOURCES})
+target_include_directories(geom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
+target_compile_options(geom PUBLIC ${GEOM_FP_FLAGS})
+set_target_properties(geom PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
+if(NOT MSVC)
+  target_compile_options(geom PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
+endif()
+# sqrtf is the only libm function geom calls; some platforms keep it in libm
+find_library(GEOM_LIBM m)
+if(GEOM_LIBM)
+  target_link_libraries(geom PUBLIC ${GEOM_LIBM})
+endif()
+add_library(geom::geom ALIAS geom)
+
+if(CMAKE_SOURCE_DIR STREQUAL CMAKE_CURRENT_SOURCE_DIR)
+  set(GEOM_TESTS_DEFAULT ON)
+else()
+  set(GEOM_TESTS_DEFAULT OFF)
+endif()
+option(GEOM_BUILD_TESTS "Build geom's tests" ${GEOM_TESTS_DEFAULT})
+
+if(GEOM_BUILD_TESTS)
+  enable_testing()
+  add_subdirectory(test)
+endif()
