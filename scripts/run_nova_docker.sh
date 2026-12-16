@@ -4,6 +4,9 @@
 # the image already has gcc, cmake and ninja. geom and the framework's include folder are
 # mounted read-only; the build happens inside the container and goes away with it.
 #
+# When the clean-room spec's vectors are next to geom (../cleanroom-spec/vectors), a second
+# build with GEOM_GAMEFLOAT=ON runs the gamefloat tests against them, also mounted read-only.
+#
 #   scripts/run_nova_docker.sh [image]
 #
 # The log goes to local/nova-ctest.log.
@@ -11,9 +14,17 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 image=${1:-${NOVA_IMAGE:-nova-dev}}
 sandbox=${GEOM_SANDBOX_INCLUDE:-$here/../../os/sandbox/include}
+vectors=${GEOM_GF_VECTORS:-$here/../cleanroom-spec/vectors}
 mkdir -p "$here/local"
+gf=0
+vmount=""
+if [ -f "$vectors/a1/fdiv.bin" ]; then
+  gf=1
+  vmount="-v $vectors:/vectors:ro"
+fi
+# shellcheck disable=SC2086
 docker run --rm --platform linux/arm64 --network none \
-  -v "$here":/geom:ro -v "$sandbox":/sbx-include:ro "$image" sh -euc '
+  -v "$here":/geom:ro -v "$sandbox":/sbx-include:ro $vmount -e GF=$gf "$image" sh -euc '
     gcc --version | head -1
     uname -m
     cmake -S /geom -B /tmp/b -G Ninja -DCMAKE_BUILD_TYPE=Release -DGEOM_SANDBOX_INCLUDE=/sbx-include >/dev/null
@@ -22,4 +33,15 @@ docker run --rm --platform linux/arm64 --network none \
     /tmp/b/test/test_trig -v | tail -8
     /tmp/b/test/test_exp -v
     /tmp/b/test/test_determinism
+    if [ "$GF" = 1 ]; then
+      for o in -O0 -O2; do
+        echo "== GEOM_GAMEFLOAT=ON $o"
+        cmake -S /geom -B /tmp/gf$o -G Ninja -DCMAKE_BUILD_TYPE=None -DCMAKE_C_FLAGS=$o -DCMAKE_CXX_FLAGS=$o \
+          -DGEOM_SANDBOX_INCLUDE=/sbx-include -DGEOM_GAMEFLOAT=ON -DGEOM_GF_VECTORS=/vectors >/dev/null
+        cmake --build /tmp/gf$o 2>&1 | grep -E "warning|error" || true
+        (cd /tmp/gf$o && ctest --output-on-failure | tail -3)
+        /tmp/gf$o/test/test_determinism
+        /tmp/gf$o/test/test_gf_vectors /vectors | grep -E "^area|test_gf"
+      done
+    fi
   ' 2>&1 | tee "$here/local/nova-ctest.log"

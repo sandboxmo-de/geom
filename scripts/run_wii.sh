@@ -4,7 +4,10 @@
 #
 #   scripts/run_wii.sh [timeout seconds] [program]
 #
-# program is geom_determinism_wii unless given; geom_bench_grid_wii runs the grid timing.
+# program is geom_determinism_wii unless given; geom_bench_grid_wii runs the grid timing, and
+# geom_gamefloat_wii the gamefloat vectors. That one is built with GEOM_GAMEFLOAT=ON in
+# local/build-wii-gf, and the vector files (a1 to a6 from ../cleanroom-spec/vectors, or
+# GEOM_GF_VECTORS) are copied to the card's gfvec folder, where the program reads all of them.
 #
 # The program runs from a card folder laid out by scripts/wii_card.sh, and what it writes to the
 # card (bench.txt for the grid timing) is in local/wii/card/apps/geomgrid afterwards.
@@ -20,7 +23,13 @@ export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}
 export DEVKITPPC=${DEVKITPPC:-$DEVKITPRO/devkitPPC}
 export PATH="$DEVKITPPC/bin:$DEVKITPRO/tools/bin:$PATH"
 build=$here/local/build-wii
-cmake -G "Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Wii.cmake" -DCMAKE_BUILD_TYPE=Release \
+extra=""
+if [ "$program" = geom_gamefloat_wii ]; then
+  build=$here/local/build-wii-gf
+  extra="-DGEOM_GAMEFLOAT=ON"
+fi
+# shellcheck disable=SC2086
+cmake -G "Unix Makefiles" -DCMAKE_TOOLCHAIN_FILE="$DEVKITPRO/cmake/Wii.cmake" -DCMAKE_BUILD_TYPE=Release $extra \
   -S "$here" -B "$build" > "$build.configure.log" 2>&1 || { tail -20 "$build.configure.log"; exit 1; }
 cmake --build "$build" > "$build.build.log" 2>&1 || { grep -E "error" "$build.build.log" | head -20; exit 1; }
 dol=$build/test/$program.dol
@@ -32,7 +41,12 @@ card=$here/local/wii/card
 out=$here/local/wii/run
 rm -rf "$card" "$out"
 DOL="$dol" "$here/scripts/wii_card.sh" "$card" > /dev/null
+if [ "$program" = geom_gamefloat_wii ]; then
+  vectors=${GEOM_GF_VECTORS:-$here/../cleanroom-spec/vectors}
+  mkdir -p "$card/gfvec"
+  for a in a1 a2 a3 a4 a5 a6; do cp -R "$vectors/$a" "$card/gfvec/$a"; done
+fi
 python3 -I "$jak2/tools/wii_run.py" --card "$card" --out "$out" --dol "$card/apps/geomgrid/boot.dol" --timeout "$timeout" --video Null \
   > "$out.log" 2>&1 || true
-grep -E "geom (digest|determinism|wii)|bench_grid" "$out/osreport.txt" || { echo "no output; see $out"; exit 1; }
+grep -E "geom (digest|determinism|wii|gamefloat)|bench_grid" "$out/osreport.txt" || { echo "no output; see $out"; exit 1; }
 [ -f "$card/apps/geomgrid/bench.txt" ] && echo "bench.txt: $card/apps/geomgrid/bench.txt"

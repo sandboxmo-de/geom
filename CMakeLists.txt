@@ -28,6 +28,20 @@ set(GEOM_SOURCES
   src/grid.c
   src/version.c)
 
+# gamefloat: a second set of float rules that reproduce a particular engine's arithmetic bit for
+# bit (include/geom/gamefloat/gamefloat.h). Off by default; with it off, nothing in the build
+# changes.
+option(GEOM_GAMEFLOAT "Build the optional gamefloat module" OFF)
+if(GEOM_GAMEFLOAT)
+  list(APPEND GEOM_SOURCES
+    src/gamefloat/gf_float.c
+    src/gamefloat/gf_vec.c
+    src/gamefloat/gf_mat.c
+    src/gamefloat/gf_quat.c
+    src/gamefloat/gf_trig.c
+    src/gamefloat/gf_units.c)
+endif()
+
 # GCC may merge byte reads into a wider load at an odd address; Broadway traps on a float load
 # there and Dolphin doesn't.
 if(NINTENDO_WII)
@@ -37,6 +51,9 @@ endif()
 add_library(geom STATIC ${GEOM_SOURCES})
 target_include_directories(geom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(geom PUBLIC ${GEOM_FP_FLAGS})
+if(GEOM_GAMEFLOAT)
+  target_compile_definitions(geom PUBLIC GEOM_GAMEFLOAT=1)
+endif()
 set_target_properties(geom PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 if(NOT MSVC)
   target_compile_options(geom PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)

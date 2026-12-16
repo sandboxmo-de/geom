@@ -3,8 +3,13 @@
 geom is original work under the MIT license (LICENSE). It was written from standard
 mathematics, textbook algorithms and the Sandbox framework's own MIT code. No code from game
 decompilations, from OpenGOAL, or from any other project with an incompatible license was
-opened, read or copied while writing it, and geom uses no constants or names from those
-sources.
+opened, read or copied while writing it, and geom's core modules use no constants or names from
+those sources.
+
+The optional gamefloat module is different in one respect. It reproduces an existing engine's
+arithmetic, so its constants (polynomial coefficients, thresholds, the units) are that engine's,
+as the clean-room spec gives them, as bit patterns. The spec was written by someone who read the
+engine's code; whoever wrote gamefloat read only the spec. Its names are neutral ones.
 
 | Module | Written from |
 | --- | --- |
@@ -17,4 +22,5 @@ sources.
 | `query` | Möller and Trumbore's ray-triangle test (1997), with the determinant tolerance of the framework's world.c. The slab test for rays and boxes. Ericson's closest point on a triangle by Voronoi regions (*Real-Time Collision Detection*, 2005, section 5.1.5). |
 | `sweep` | The face, edge and vertex sweep of a sphere against a triangle as described by Ericson (section 5.5.6) and in Fauerby's paper *Improved Collision Detection and Response* (2003). The edge quadratic is derived again here in cross-product form. The sphere-sphere sweep is the textbook relative-motion quadratic. |
 | `grid` | The uniform grid in the framework's world.c (os/sandbox, MIT, offered by its owner for this purpose): its cell layout, extent rules, build and box-query semantics. The stateless de-duplication and the row-clipped path traversal are new here. |
+| `gamefloat` (optional) | The clean-room specification in `lib/cleanroom-spec` (`spec/00-conventions.md`, `a1` to `a6`) and its test vectors, which describe another engine's arithmetic as behavior: operation order, constants as bit patterns, special cases. The implementer read only the spec, the vectors and geom; the record of what was read, in order, is `docs/cleanroom-log.md` in lib/gamecollide, which was written in the same session. |
 | Tests | Written for geom. The trig accuracy test uses the host C library's double-precision functions as a reference, and only in the test. |

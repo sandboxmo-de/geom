@@ -51,6 +51,44 @@ the contact toward the sphere's center, which triangle, and which feature of it 
 corner). A sphere that starts out touching a triangle is a hit at t = 0, flagged
 `started_inside`, unless it's moving away from it.
 
+## The gamefloat module
+
+`-DGEOM_GAMEFLOAT=ON` adds an optional module in `include/geom/gamefloat/` (include
+`geom/gamefloat/gamefloat.h`; the prefix is `geom_gf_`). It reproduces another engine's float
+arithmetic bit for bit: binary32 in a fixed operation order, a division that gives the largest
+float for a zero or NaN divisor, angles in turn units (65536 to a turn) with short sine and
+arctangent polynomials, matrices for row vectors, quaternions, a 23-bit shift-register random
+generator and a damped oscillator. It was written from the clean-room specification in
+`lib/cleanroom-spec` (`spec/a1` to `a6`), not from that engine's code, and none of geom's own
+arithmetic is used in it: geom's functions round differently on purpose.
+
+| Header | What's in it |
+| --- | --- |
+| `gamefloat/types.h` | `GeomGfVec4`, `GeomGfQuat`, `GeomGfMat4`, `GeomGfTransformQ`, all 16-byte aligned, and `GEOM_GF_ALIGN(n)` for consumers' own structs |
+| `gamefloat/float.h` | checked division, float/int conversion, negate, min2/max2, abs_cmp, sqrt_abs, seek, the lerps, the two reciprocal square roots |
+| `gamefloat/vec.h` | vector operations, normalizing, cross products, seeking, row-vector transforms, ray against plane |
+| `gamefloat/mat.h` | products, quaternion to matrix, axis-angle, the align builders, the basis builders, scale and rotation get/set |
+| `gamefloat/quat.h` | products, normalizing, matrix to quaternion, slerp and nlerp, axis turns, the rate-limited turn toward a target |
+| `gamefloat/trig.h` | turn-unit sine, cosine, tangent, arcsine, arccosine and arctangent; angle wrapping and seeking |
+| `gamefloat/units.h` | game units, the random generator, the damped oscillator |
+
+`GeomGfMat4` holds the same 16 floats as a `GeomMat4` for the same transform (row vectors here,
+column vectors there), and `types.h` checks that and the shared field order with static asserts.
+
+The spec's vector files are checked by `test/gamefloat/test_gf_vectors.c` (point
+`GEOM_GF_VECTORS` at `cleanroom-spec/vectors`; it's the sibling folder by default), and
+`test/gamefloat/test_gamefloat.c` covers what they don't. All 501,718 records match on macOS
+arm64 (-O0 and -O2), Linux arm64 (GCC 14, `scripts/run_nova_docker.sh`, -O0 and -O2), Windows
+x64 under CrossOver (-O0 and -O2), Emscripten under node (-O0 and -O2) and the Wii in Dolphin
+(`scripts/run_wii.sh 1500 geom_gamefloat_wii`, which reads every vector file from the SD card).
+
+**NaN signs.** A NaN that the arithmetic makes from non-NaN operands (inf - inf, 0 * inf) is
+positive on arm64, the PowerPC and the usual WebAssembly hosts, and negative on x86. Only the
+checked division reads a NaN's sign (for its result's sign when the divisor is a NaN). Where a
+NaN made inside a gamefloat function can reach a checked division, and none of that function's
+own inputs was a NaN, the function gives it the arm64 bits first, so x86 answers the same. A NaN
+passed in by the caller keeps its sign.
+
 ## Determinism
 
 ### Build flags

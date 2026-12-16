@@ -7,6 +7,12 @@ the patch number.
 
 ## Unreleased
 
+- An optional module, gamefloat (`-DGEOM_GAMEFLOAT=ON`, off by default), in
+  `include/geom/gamefloat/`: a second set of float rules that reproduce an existing engine's
+  arithmetic bit for bit, written from the clean-room spec in `lib/cleanroom-spec`. It has its
+  own 16-byte-aligned types, a checked division, turn-unit trigonometry, row-vector matrices,
+  quaternions, a shift-register random generator and a damped oscillator. With the option off
+  the build is unchanged; with it on, the six digests are unchanged too.
 - The Wii grid benchmark runs from the Homebrew Channel: it shows the result on the TV, writes
   `sd:/apps/geomgrid/bench.txt` and waits for HOME or RESET. `scripts/wii_card.sh` lays out the
   card folder. The Wii targets build with `-mstrict-align`. The library's results are unchanged.
