@@ -5,6 +5,24 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits. A fix that changes no result raises
 the patch number.
 
+## 0.5.0 (2026-12-16)
+
+- `-DGEOM_DTAB_EXTENDED=ON` (with `GEOM_DTAB`, off by default) adds six extended dtab tables,
+  425,976 bytes, each with its own id and sha256 pin: the pitch envelope for pe -22783..-1 and
+  2049..24832, the inputs where the player's product with some 32-bit period depends on the
+  value, and the four cutoff forms for x 128..2047. The core tables are unchanged.
+- Ten `_or_libm` functions, such as `geom_dtab_penv_or_libm(pe, &from)`, take any input the
+  player can form and return the core table's entry, else the extended table's when it's
+  built, else the C library's `log`, `sin` or `exp2`, saying which in `from`. The existing ten
+  functions return the same values as in 0.4.0, NaN outside the core domains included.
+- `geom_dtab_extended()`, the extended table ids `GEOM_DTAB_TABLE_PENV_LO` to
+  `GEOM_DTAB_TABLE_CUT_120_EXT` and `GEOM_DTAB_TABLE_ALL`, and the extended domain macros.
+- With the extended tables built, the digest test has an eighth section over them. The other
+  seven digests are unchanged.
+- The generator's re-checks follow the answers in section 10.5 of libtabby's player spec: the
+  pitch envelope over every int32 period, the cutoff on the stored filter values, and the ln
+  check on the gain. They all pass on macOS arm64 and on Linux arm64 (glibc 2.41).
+
 ## 0.4.0 (2026-12-16)
 
 - An optional module, dtab (`-DGEOM_DTAB=ON`, off by default), in `include/geom/dtab/`:
