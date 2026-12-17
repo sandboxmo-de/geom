@@ -16,6 +16,9 @@ the patch number.
 - The Wii grid benchmark runs from the Homebrew Channel: it shows the result on the TV, writes
   `sd:/apps/geomgrid/bench.txt` and waits for HOME or RESET. `scripts/wii_card.sh` lays out the
   card folder. The Wii targets build with `-mstrict-align`. The library's results are unchanged.
+- The grid's box query is about 10% faster on arm64 (329 to 295 ns a box in bench_grid on an
+  M-series Mac); the build and the path query use the same min and max. The digests are unchanged. Triangles with a NaN coordinate are
+  now documented as unsupported input; they can be listed and found differently than before.
 
 ## 0.2.1 (2026-12-16)
 

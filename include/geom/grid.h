@@ -61,7 +61,9 @@ uint32_t geom_grid_cell_start_len(uint32_t cells);
 /* How many list entries building over these triangles takes, or 0xFFFFFFFF if it's more than
  * that. */
 uint32_t geom_grid_refs_needed(const GeomGridDesc* desc);
-/* Indexes the triangles. On GEOM_GRID_FULL the grid is valid and empty. */
+/* Indexes the triangles. On GEOM_GRID_FULL the grid is valid and empty. Triangles with a NaN
+ * coordinate aren't supported: where they're listed and whether a query finds them is
+ * deterministic but unspecified. */
 GeomGridResult geom_grid_build(const GeomGridDesc* desc, uint32_t* cell_start, uint32_t* refs, uint32_t max_refs,
                                GeomGrid* out);
 
