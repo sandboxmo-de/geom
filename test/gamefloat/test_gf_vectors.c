@@ -1,4 +1,4 @@
-/* Runs every gamefloat vector file from a folder (lib/cleanroom-spec/vectors by default).
+/* Runs every gamefloat vector file from a folder (../cleanroom-spec/vectors beside geom by default).
  *
  *   test_gf_vectors VECTORS_DIR [area ...]
  *

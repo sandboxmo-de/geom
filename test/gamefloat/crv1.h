@@ -1,4 +1,4 @@
-/* Reading and comparing CRV1 vector records (the format in lib/cleanroom-spec/spec/vectors.md).
+/* Reading and comparing CRV1 vector records (the format in the clean-room spec's vectors.md).
  *
  * A record is I input words followed by O output words. A test computes its own output words
  * from the inputs, and crv1_same() compares them with the expected ones: integer words exactly,

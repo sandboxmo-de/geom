@@ -58,8 +58,8 @@ corner). A sphere that starts out touching a triangle is a hit at t = 0, flagged
 arithmetic bit for bit: binary32 in a fixed operation order, a division that gives the largest
 float for a zero or NaN divisor, angles in turn units (65536 to a turn) with short sine and
 arctangent polynomials, matrices for row vectors, quaternions, a 23-bit shift-register random
-generator and a damped oscillator. It was written from the clean-room specification in
-`lib/cleanroom-spec` (`spec/a1` to `a6`), not from that engine's code, and none of geom's own
+generator and a damped oscillator. It was written from a clean-room specification of that
+arithmetic (sections a1 to a6, which aren't published), not from that engine's code, and none of geom's own
 arithmetic is used in it: geom's functions round differently on purpose.
 
 | Header | What's in it |
@@ -76,7 +76,7 @@ arithmetic is used in it: geom's functions round differently on purpose.
 column vectors there), and `types.h` checks that and the shared field order with static asserts.
 
 The spec's vector files are checked by `test/gamefloat/test_gf_vectors.c` (point
-`GEOM_GF_VECTORS` at `cleanroom-spec/vectors`; it's the sibling folder by default), and
+`GEOM_GF_VECTORS` at the spec's `vectors` folder; without it that test is skipped), and
 `test/gamefloat/test_gamefloat.c` covers what they don't. All 501,718 records match on macOS
 arm64 (-O0 and -O2), Linux arm64 (GCC 14, `scripts/run_nova_docker.sh`, -O0 and -O2), Windows
 x64 under CrossOver (-O0 and -O2), Emscripten under node (-O0 and -O2) and the Wii in Dolphin
@@ -191,10 +191,10 @@ in. NaNs are hashed as one value. The expected digests are checked into the test
 | Platform | Compiler | How it ran | Result |
 | --- | --- | --- | --- |
 | macOS arm64 | Apple Clang 21 | ctest, at -O0, -O2 and -O3 | all match |
-| Linux arm64 (Debian trixie, as for the Retroid Nova) | GCC 14.2 | `scripts/run_nova_docker.sh`, all of ctest in lib/jak2's nova-dev image | all match |
-| Windows x64 | llvm-mingw Clang | every test program under CrossOver through platforms/windows `tools/winrun.py` | all match |
+| Linux arm64 (Debian trixie, as for the Retroid Nova) | GCC 14.2 | `scripts/run_nova_docker.sh`, all of ctest in a Debian trixie arm64 image | all match |
+| Windows x64 | llvm-mingw Clang | every test program under CrossOver | all match |
 | WebAssembly | Emscripten 6.0.13 | ctest under node | all match |
-| Wii (Broadway) | devkitPPC GCC | `scripts/run_wii.sh`, headless Dolphin through lib/jak2's `tools/wii_run.py` | all match |
+| Wii (Broadway) | devkitPPC GCC | `scripts/run_wii.sh`, in headless Dolphin | all match |
 
 The Wii run was in Dolphin only. Dolphin emulates Broadway's FPU closely, but a run on a real
 Wii would settle it.
@@ -223,15 +223,16 @@ program against it.
 
 Other platforms:
 
-- `scripts/run_nova_docker.sh`: Linux arm64 in the nova-dev docker image.
+- `scripts/run_nova_docker.sh [image]`: Linux arm64 in a Debian trixie arm64 docker image with
+  gcc, cmake and ninja (`NOVA_IMAGE`, default `nova-dev`).
 - `scripts/run_wii.sh`: builds the digest test as a DOL with devkitPro's Wii toolchain and runs
-  it in headless Dolphin. `scripts/run_wii.sh 600 geom_bench_grid_wii` runs the grid timing.
+  it in headless Dolphin, through a runner script given by `WII_RUN` that takes wii_run.py's
+  arguments. `scripts/run_wii.sh 600 geom_bench_grid_wii` runs the grid timing.
 - `scripts/wii_card.sh [dir]`: lays out `apps/geomgrid/{boot.dol,meta.xml}` for the Homebrew
   Channel (default `local/card`). The timing shows its result on the TV and writes
   `sd:/apps/geomgrid/bench.txt`; started from a loader it waits for HOME or RESET.
-- Windows: configure with platforms/windows' llvm-mingw toolchain file
-  (`toolchains/env.sh` sets `WINDOWS_TOOLCHAIN_FILE`) and run the test programs with
-  `tools/winrun.py`.
+- Windows: configure with an llvm-mingw toolchain file and run the test programs under Wine or
+  CrossOver.
 - Emscripten: `emcmake cmake -S . -B build-wasm`, then `ctest` in that folder.
 
 ## The grid and the framework's world.c

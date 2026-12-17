@@ -1,10 +1,11 @@
 #!/bin/sh
-# Builds geom and runs all its tests under ctest on Linux arm64, in lib/jak2's nova-dev docker
-# image (Debian trixie, GCC 14), which runs natively on Apple silicon. Nothing is installed:
+# Builds geom and runs all its tests under ctest on Linux arm64, in a Debian trixie arm64
+# docker image with GCC 14 (NOVA_IMAGE, default nova-dev), which runs natively on Apple silicon. Nothing is installed:
 # the image already has gcc, cmake and ninja. geom and the framework's include folder are
 # mounted read-only; the build happens inside the container and goes away with it.
 #
-# When the clean-room spec's vectors are next to geom (../cleanroom-spec/vectors), a second
+# When the clean-room spec's vectors are there (GEOM_GF_VECTORS, default
+# ../cleanroom-spec/vectors), a second
 # build with GEOM_GAMEFLOAT=ON runs the gamefloat tests against them, also mounted read-only.
 #
 #   scripts/run_nova_docker.sh [image]

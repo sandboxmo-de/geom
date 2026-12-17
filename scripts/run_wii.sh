@@ -1,6 +1,7 @@
 #!/bin/sh
 # Builds the determinism digest for the Wii with devkitPro's CMake toolchain and runs it in a
-# headless Dolphin through lib/jak2's tools/wii_run.py (which never opens a window).
+# headless Dolphin through the runner script WII_RUN names (wii_run.py's arguments: --card, --out,
+# --dol, --timeout, --video), which must not open a window.
 #
 #   scripts/run_wii.sh [timeout seconds] [program]
 #
@@ -18,7 +19,7 @@ set -eu
 here=$(cd "$(dirname "$0")/.." && pwd)
 timeout=${1:-600}
 program=${2:-geom_determinism_wii}
-jak2=${JAK2_DIR:-$here/../jak2}
+wii_run=${WII_RUN:?set WII_RUN to the headless Dolphin runner script}
 export DEVKITPRO=${DEVKITPRO:-/opt/devkitpro}
 export DEVKITPPC=${DEVKITPPC:-$DEVKITPRO/devkitPPC}
 export PATH="$DEVKITPPC/bin:$DEVKITPRO/tools/bin:$PATH"
@@ -46,7 +47,7 @@ if [ "$program" = geom_gamefloat_wii ]; then
   mkdir -p "$card/gfvec"
   for a in a1 a2 a3 a4 a5 a6; do cp -R "$vectors/$a" "$card/gfvec/$a"; done
 fi
-python3 -I "$jak2/tools/wii_run.py" --card "$card" --out "$out" --dol "$card/apps/geomgrid/boot.dol" --timeout "$timeout" --video Null \
+python3 -I "$wii_run" --card "$card" --out "$out" --dol "$card/apps/geomgrid/boot.dol" --timeout "$timeout" --video Null \
   > "$out.log" 2>&1 || true
 grep -E "geom (digest|determinism|wii|gamefloat)|bench_grid" "$out/osreport.txt" || { echo "no output; see $out"; exit 1; }
 [ -f "$card/apps/geomgrid/bench.txt" ] && echo "bench.txt: $card/apps/geomgrid/bench.txt"

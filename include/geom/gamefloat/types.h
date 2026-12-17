@@ -4,8 +4,8 @@
  * float rules: binary32 arithmetic in a fixed operation order, a checked division, turn-unit
  * trigonometry from short polynomials, and matrices for row vectors. Its results are meant to
  * match a particular existing engine bit for bit, so none of geom's own arithmetic is used here.
- * The specification it was written from is the clean-room spec in lib/cleanroom-spec; each
- * function's comment gives the spec's name for it.
+ * It was written from a clean-room specification of that arithmetic; each function's comment
+ * gives the spec's name for it.
  *
  * Layouts (byte offsets are part of the interface; consumers embed these in larger structs):
  *

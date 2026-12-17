@@ -5,11 +5,11 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits. A fix that changes no result raises
 the patch number.
 
-## Unreleased
+## 0.3.0 (2026-12-16)
 
 - An optional module, gamefloat (`-DGEOM_GAMEFLOAT=ON`, off by default), in
   `include/geom/gamefloat/`: a second set of float rules that reproduce an existing engine's
-  arithmetic bit for bit, written from the clean-room spec in `lib/cleanroom-spec`. It has its
+  arithmetic bit for bit, written from a clean-room specification of it. It has its
   own 16-byte-aligned types, a checked division, turn-unit trigonometry, row-vector matrices,
   quaternions, a shift-register random generator and a damped oscillator. With the option off
   the build is unchanged; with it on, the six digests are unchanged too.
