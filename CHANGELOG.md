@@ -5,6 +5,18 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits. A fix that changes no result raises
 the patch number.
 
+## 0.4.0 (2026-12-16)
+
+- An optional module, dtab (`-DGEOM_DTAB=ON`, off by default), in `include/geom/dtab/`:
+  double-precision ln, sin and powers of two over ten small integer domains, read from tables
+  of correctly rounded values, for libtabby's module player. `scripts/gen_dtab_tables.py`
+  generates the tables in integer arithmetic, pins each by sha256, and checks the pins and the
+  player's use of each value against the host libm. About 24 KB of tables.
+- `-DGEOM_DTAB_LIBM=ON` makes the dtab functions call the C library's `log`, `sin` and `pow`
+  instead, to compare a platform's libm with the tables.
+- With dtab on, the digest test has a seventh section over its tables. With it off, the build
+  and the six digests are unchanged, and only the version number differs from 0.3.0.
+
 ## 0.3.0 (2026-12-16)
 
 - An optional module, gamefloat (`-DGEOM_GAMEFLOAT=ON`, off by default), in

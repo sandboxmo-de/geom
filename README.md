@@ -89,6 +89,115 @@ NaN made inside a gamefloat function can reach a checked division, and none of t
 own inputs was a NaN, the function gives it the arm64 bits first, so x86 answers the same. A NaN
 passed in by the caller keeps its sign.
 
+## The dtab module
+
+`-DGEOM_DTAB=ON` adds an optional module in `include/geom/dtab/` (include
+`geom/dtab/dtab.h`; the prefix is `geom_dtab_`). It gives double-precision ln, sin and powers
+of two over small fixed integer domains, read from generated tables, so a module player's
+mixer and filter get the same bits on every platform whatever the C library does. It was
+written for libtabby's player, against section 10 of libtabby's player spec, which names each
+call, its input domain and the exact double argument the player forms.
+
+| Function | Value | Domain | Entries |
+| --- | --- | --- | ---: |
+| `geom_dtab_ln(n)` | ln n | 1..67 | 67 |
+| `geom_dtab_sin(i)` | sin(i K) | 0..127 | 128 |
+| `geom_dtab_arp(k)` | 2^(-k/12) | 0..15 | 16 |
+| `geom_dtab_penv(pe)` | 2^(-(pe - 1024)/768) | 0..2048 | 2049 |
+| `geom_dtab_res_c1(r)`, `geom_dtab_res_c(r)` | 2^(r C1), 2^(-r C) | 0..127 | 2 x 128 |
+| `geom_dtab_cut_c2(x)`, `_c3`, `_24`, `_120` | 2^(x C2), 2^(x C3), 2^(-x/24), 2^(-x/120) | 0..127 | 4 x 128 |
+
+That's 3,028 doubles, 24,224 bytes. The header gives K, C1, C, C2 and C3 as macros and says how
+each argument is formed. An input outside its domain gives a NaN. `geom_dtab_table(id)` returns
+a table with its first input, count, values and sha256 pin, for code that wants to check the
+copy it links.
+
+**How the tables are made.** `scripts/gen_dtab_tables.py` computes every entry in integer
+arithmetic: ln 2 from 2 atanh(1/3), ln n by splitting off a power of two and an atanh series,
+2^t as 2^floor(t) times e^(f ln 2) by its Taylor series, and sin by its Taylor series, each as
+a fixed-point integer with a bound on its error. It rounds both ends of that interval to
+double and takes more bits until they agree, so each entry is the correctly rounded double of
+the exact function at the exact double argument. It writes `src/dtab/dtab_tables.h`, the pins
+in `include/geom/dtab/sha256.h` and the test's bit patterns in `test/dtab/dtab_expected.h`;
+`--check` compares instead of writing. It uses nothing outside Python's standard library.
+
+**Pins.** Each table's sha256 is taken over its entries as little-endian doubles in input
+order. The spec's own domain tool hashes the same way over ten domains, with mpmath at 200
+bits. Five of those domains are exactly a table here (ln, sin, arp and the two resonance
+forms), and those pins are equal to the tool's hashes. For the pitch envelope and the four
+cutoff forms the tool's domains are wider (pe -32768..32767, x 0..2047); the generator hashes
+its own values over those wider domains too and checks them against the tool's hashes. All
+ten match.
+
+| Table | sha256 |
+| --- | --- |
+| ln | `545e4f5659bb05e679e910a6b8b3066dca3033a9582a0827d83d37f9370eb358` |
+| sin | `d28921a0d996503b7f39c7335067b6698f805c8ddef090fbc2eb96edee7f6f65` |
+| arp | `4f0aa5e5aa5633879fd4af144fb55a52a6f638c7f7bd05b3b3a684a70ece0250` |
+| penv | `bc0f42e71d6bba5016f4f87543378c7ead06b50d7c37448e7774a0c607209ba8` |
+| res_c1 | `620864c4074f622e81ba634693893b9347f94d375823d4d18ccafce2cb811691` |
+| res_c | `d4e39ffe04f29f02ef6593fc90a11d6835445d6873ac37b2c5237ca0450dda82` |
+| cut_c2 | `ff9392e4d6af4926ce2bbf2bd52af53e585070e49fa28a8c5758d9441c25a4e9` |
+| cut_c3 | `1e9422051a410a02dbbf7e3527517f72db598bcd4bebf23b06b2a6773fa23dbe` |
+| cut_24 | `e3abc7238beb0cbecb917298140508bfd68627e070c6da01705baa3310c43183` |
+| cut_120 | `1b281ddccb3c873d9104b0e1fc9099b1681957e1b7b4ddfe602a4e06905e1c48` |
+
+**The player's re-checks.** The generator also compares the tables with the host's libm, and
+for every entry where they differ it checks that the player ends up in the same state either
+way: the pitch envelope's and the arpeggio's truncated product with every period 1..65535,
+the resonance rounded to float, and the cutoff at every rate 4000..192000. On the reference
+Mac (macOS arm64) every check passes. A compiler can turn `pow(2.0, t)` into `exp2(t)` (Clang
+does from -O1 up), and Apple's `exp2` and `pow` round differently in a few places, so the
+powers of two are checked against both:
+
+| Table | `pow` differs at | `exp2` differs at | What the player does with it |
+| --- | --- | --- | --- |
+| sin | i = 5, 89, 107 (`sin`) | | multiplies by 0 |
+| penv | pe = 792, 1121, 1137 | pe = 320, 912, 1137 | same truncated product for every period |
+| res_c1 | r = 13 | | same float |
+| everything else | | | |
+
+The cutoff tables have no differences at all, so every rate gets the same value. The spec
+doesn't give the rate factor the cutoff is multiplied by, so the generator can only prove the
+every-rate check through equal doubles; a cutoff entry that differed would fail it.
+
+**The libm option.** `-DGEOM_DTAB_LIBM=ON` (with `GEOM_DTAB`, otherwise it does nothing) makes
+the ten functions call the C library's `log`, `sin` and `pow` on the same arguments instead of
+reading the tables. `pow` is called through a volatile function pointer so the compiler can't
+substitute `exp2`. The tables, their pins and the digest don't change. It's there to compare a
+platform's libm with the tables, and `test_dtab` lists every difference it finds (`-v` for all
+of them, along with the `exp2` differences). `geom_dtab_libm()` says which way the library was
+built. The option needs the C library's `log`, `sin` and `pow`, where the rest of geom needs
+only `sqrtf`.
+
+| Platform | libm | Differs from the tables |
+| --- | --- | --- |
+| macOS arm64 | Apple's | `sin` at i = 5, 89, 107; `pow` at pe = 792, 1121, 1137 and r = 13 (res_c1) |
+| Linux arm64 (Debian trixie) | glibc 2.41 | `pow` at pe = 792, 1137 and r = 39 (res_c1) |
+
+The `exp2` lists, which `test_dtab -v` prints too: pe = 320, 912, 1137 on the Mac; pe = 320 and
+x = 36 (cut_120) with glibc.
+
+The generator writes the same three files on both. Its re-checks are meant for the reference
+Mac. Run on Linux, they fail on glibc's `exp2` at cut_120 x = 36, the one cutoff difference,
+because without the rate factor there's no way to show it doesn't matter.
+
+**Larger inputs.** The core tables cover every input an IT or XM song reaches. MO3's raw
+envelope nodes can give the pitch envelope any 16-bit pe and the cutoff x up to 2047. Tables
+for those are planned behind a separate `GEOM_DTAB_EXTENDED` option once libtabby settles how
+to handle them; they'd get their own ids and pins and leave the core tables alone. The
+generator already reports their sizes: the whole pitch envelope range is 63,487 entries (about
+508 KB), or 34,046 (about 272 KB) keeping only the pe where the player's truncated product
+isn't the same for every period (pe -22783..-1 and 2049..13311; below that range it saturates,
+above it it's 0). The cutoff's x 128..2047 in four forms is 7,680 entries (61 KB), which that
+rule doesn't shrink, since the cutoff is rounded to float rather than truncated.
+
+`test/dtab/test_dtab.c` checks each table's sha256 against its pin, every entry against the
+generator's bit patterns, each function against its table (or against libm, with the option),
+and NaN outside each domain. The digest test gets a seventh section over the tables when the
+module is built. `docs/cleanroom-log-tables.md` lists what was read to write the module and
+the questions the spec leaves open.
+
 ## Determinism
 
 ### Build flags
@@ -182,11 +291,13 @@ arm64 (glibc), Windows (UCRT) and Emscripten (musl) all give this table against 
 ### The digest test
 
 `test/determinism.c` runs every function over a large fixed set of inputs and hashes the bit
-patterns of the results with FNV-1a, in six sections: trig; vectors, matrices and
-quaternions; shapes and queries; sweeps; the grid; and exp2. The trig section alone covers 2^20 bit patterns spread
-over all floats and 2^19 evenly spaced arguments. Inputs come from integer arithmetic only, with
-one random draw per statement, since C doesn't fix the order a call's arguments are evaluated
-in. NaNs are hashed as one value. The expected digests are checked into the test.
+patterns of the results with FNV-1a, in six sections: trig; vectors, matrices and quaternions;
+shapes and queries; sweeps; the grid; and exp2. With `GEOM_DTAB` on there's a seventh over the
+dtab tables, the same with or without `GEOM_DTAB_LIBM`. The trig section alone covers 2^20 bit
+patterns spread over all floats and 2^19 evenly spaced arguments. Inputs come from integer
+arithmetic only, with one random draw per statement, since C doesn't fix the order a call's
+arguments are evaluated in. NaNs are hashed as one value. The expected digests are checked into
+the test.
 
 | Platform | Compiler | How it ran | Result |
 | --- | --- | --- | --- |

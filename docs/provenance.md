@@ -11,6 +11,11 @@ arithmetic, so its constants (polynomial coefficients, thresholds, the units) ar
 as the clean-room spec gives them, as bit patterns. The spec was written by someone who read the
 engine's code; whoever wrote gamefloat read only the spec. Its names are neutral ones.
 
+The optional dtab module is similar. Its domains and its five constants are a module player's,
+as libtabby's player spec gives them; its values are the ordinary functions at those
+arguments, correctly rounded. The spec's author read the player; whoever wrote dtab read only
+the spec and its domain tool.
+
 | Module | Written from |
 | --- | --- |
 | `vec` | Ordinary vector algebra. |
@@ -23,4 +28,5 @@ engine's code; whoever wrote gamefloat read only the spec. Its names are neutral
 | `sweep` | The face, edge and vertex sweep of a sphere against a triangle as described by Ericson (section 5.5.6) and in Fauerby's paper *Improved Collision Detection and Response* (2003). The edge quadratic is derived again here in cross-product form. The sphere-sphere sweep is the textbook relative-motion quadratic. |
 | `grid` | The uniform grid in the framework's world.c (os/sandbox, MIT, offered by its owner for this purpose): its cell layout, extent rules, build and box-query semantics. The stateless de-duplication and the row-clipped path traversal are new here. |
 | `gamefloat` (optional) | A clean-room specification (its conventions section and sections a1 to a6, not published) and its test vectors, which describe another engine's arithmetic as behavior: operation order, constants as bit patterns, special cases. The implementer read only the spec, the vectors and geom; the record of what was read, in order, is `docs/cleanroom-log.md` in lib/gamecollide, which was written in the same session. |
+| `dtab` (optional) | Section 10 of libtabby's player spec, which gives each function's input domain, the constants and the exact double arguments, and the spec's domain tool, which gives the hashes the pins are checked against. The values are the exact functions, correctly rounded: ln 2 from the series 2 atanh(1/3), ln n from the atanh series after splitting off a power of two, 2^t from the Taylor series of e^x, sin from its Taylor series, all in integer arithmetic in `scripts/gen_dtab_tables.py`. No player source was read. The record of what was read, in order, is `docs/cleanroom-log-tables.md`. |
 | Tests | Written for geom. The trig accuracy test uses the host C library's double-precision functions as a reference, and only in the test. |
