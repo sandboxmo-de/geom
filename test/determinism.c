@@ -26,6 +26,9 @@ static const uint64_t expected[] = {
 #if GEOM_DTAB
     0xc297075636711d5aull, /* dtab tables, only with GEOM_DTAB */
 #endif
+#if GEOM_DTAB_EXTENDED
+    0x752daab78c999f92ull, /* dtab extended tables, only with GEOM_DTAB_EXTENDED */
+#endif
 };
 
 typedef struct Hash {
@@ -321,10 +324,8 @@ static void section_exp2(Hash* s) {
 }
 
 #if GEOM_DTAB
-static void section_dtab(Hash* s) {
-  /* every table entry, low word first, with each table's first input and count; the same with
-   * or without GEOM_DTAB_LIBM, since that changes only what the functions return */
-  for (int id = 0; id < GEOM_DTAB_TABLE_COUNT; id++) {
+static void hash_dtab_tables(Hash* s, int first_id, int end_id) {
+  for (int id = first_id; id < end_id; id++) {
     const GeomDtabTable* t = geom_dtab_table(id);
     hash_u32(s, (uint32_t)t->first);
     hash_u32(s, (uint32_t)t->count);
@@ -336,6 +337,16 @@ static void section_dtab(Hash* s) {
     }
   }
 }
+
+/* every core table entry, low word first, with each table's first input and count; the same
+ * with or without GEOM_DTAB_LIBM, since that changes only what the functions return */
+static void section_dtab(Hash* s) { hash_dtab_tables(s, 0, GEOM_DTAB_TABLE_COUNT); }
+#endif
+
+#if GEOM_DTAB_EXTENDED
+/* the extended tables the same way, in a section of their own so the core section's digest is
+ * the same whether they're built or not */
+static void section_dtab_ext(Hash* s) { hash_dtab_tables(s, GEOM_DTAB_TABLE_COUNT, GEOM_DTAB_TABLE_ALL); }
 #endif
 
 typedef struct Section {
@@ -352,6 +363,9 @@ static const Section sections[] = {
     {"exp2", section_exp2},
 #if GEOM_DTAB
     {"dtab tables", section_dtab},
+#endif
+#if GEOM_DTAB_EXTENDED
+    {"dtab extended", section_dtab_ext},
 #endif
 };
 

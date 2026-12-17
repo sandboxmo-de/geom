@@ -45,13 +45,20 @@ endif()
 # dtab: double-precision ln, sin and powers of two over fixed integer domains, from generated
 # tables (include/geom/dtab/dtab.h). Off by default; with it off, nothing in the build changes.
 # GEOM_DTAB_LIBM makes its functions call the C library's log, sin and pow instead, to compare
-# against.
+# against. GEOM_DTAB_EXTENDED adds the tables for the wider pitch envelope and cutoff inputs
+# (about 416 KB).
 option(GEOM_DTAB "Build the optional dtab module" OFF)
 option(GEOM_DTAB_LIBM "dtab: call the C library instead of reading the tables" OFF)
+option(GEOM_DTAB_EXTENDED "dtab: add the extended pitch envelope and cutoff tables" OFF)
 if(GEOM_DTAB)
   list(APPEND GEOM_SOURCES src/dtab/dtab.c)
-elseif(GEOM_DTAB_LIBM)
-  message(WARNING "geom: GEOM_DTAB_LIBM does nothing without GEOM_DTAB")
+else()
+  if(GEOM_DTAB_LIBM)
+    message(WARNING "geom: GEOM_DTAB_LIBM does nothing without GEOM_DTAB")
+  endif()
+  if(GEOM_DTAB_EXTENDED)
+    message(WARNING "geom: GEOM_DTAB_EXTENDED does nothing without GEOM_DTAB")
+  endif()
 endif()
 
 # GCC may merge byte reads into a wider load at an odd address; Broadway traps on a float load
@@ -70,6 +77,9 @@ if(GEOM_DTAB)
   target_compile_definitions(geom PUBLIC GEOM_DTAB=1)
   if(GEOM_DTAB_LIBM)
     target_compile_definitions(geom PUBLIC GEOM_DTAB_LIBM=1)
+  endif()
+  if(GEOM_DTAB_EXTENDED)
+    target_compile_definitions(geom PUBLIC GEOM_DTAB_EXTENDED=1)
   endif()
 endif()
 set_target_properties(geom PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)

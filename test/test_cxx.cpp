@@ -52,6 +52,14 @@ int main() {
     std::printf("dtab\n");
     failures++;
   }
+  int from = -1, from_none = -1;
+  double v = geom_dtab_penv_or_libm(1024, &from);
+  double none = geom_dtab_cut_c2_or_libm(2048, &from_none);
+  if (v != 1.0 || from != (libm ? GEOM_DTAB_FROM_LIBM : GEOM_DTAB_FROM_CORE) || none == none ||
+      from_none != GEOM_DTAB_FROM_NONE) {
+    std::printf("dtab\n");
+    failures++;
+  }
 #endif
   std::printf("test_cxx: %s\n", failures ? "failed" : "ok");
   return failures ? 1 : 0;

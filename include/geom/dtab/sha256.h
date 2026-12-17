@@ -4,7 +4,8 @@
  * little-endian doubles in domain order, as lowercase hexadecimal. The ln, sin, arpeggio
  * and resonance pins equal the hashes libtabby's player spec gives for those domains;
  * the spec hashes the pitch envelope and the cutoff over wider domains than the core
- * tables cover. Included by geom/dtab/dtab.h. */
+ * tables cover. The _LO, _HI and _EXT pins are the extended tables', built with
+ * GEOM_DTAB_EXTENDED. Included by geom/dtab/dtab.h. */
 #ifndef GEOM_DTAB_SHA256_H
 #define GEOM_DTAB_SHA256_H
 
@@ -18,5 +19,11 @@
 #define GEOM_DTAB_SHA256_CUT_C3 "1e9422051a410a02dbbf7e3527517f72db598bcd4bebf23b06b2a6773fa23dbe"
 #define GEOM_DTAB_SHA256_CUT_24 "e3abc7238beb0cbecb917298140508bfd68627e070c6da01705baa3310c43183"
 #define GEOM_DTAB_SHA256_CUT_120 "1b281ddccb3c873d9104b0e1fc9099b1681957e1b7b4ddfe602a4e06905e1c48"
+#define GEOM_DTAB_SHA256_PENV_LO "739e0059616c8498ad3e4e1ee3d75e1a02a8297a639da436cfdeba041b10a23c"
+#define GEOM_DTAB_SHA256_PENV_HI "73de29b95e719e0597ab1f7a1d84b8b8b3f2b1ec79e1c8b6710f1177d412936c"
+#define GEOM_DTAB_SHA256_CUT_C2_EXT "889966b5be7ee122be63a9478211ac974bdade3ad98fa7dcc57832cd56c7c2ee"
+#define GEOM_DTAB_SHA256_CUT_C3_EXT "d9d1beb8aa7e5e031dd0eb37ab21fbeb8bffc697a1826509700f70116de92508"
+#define GEOM_DTAB_SHA256_CUT_24_EXT "20e06485762862a481caf08804aff1228cd07d0d0988dfb7690d0c599debea0d"
+#define GEOM_DTAB_SHA256_CUT_120_EXT "d60fb75d213287bfd22db585f35182a8d0f0e54068aecc166c6a7e2bb312bc3d"
 
 #endif

@@ -6,10 +6,11 @@ fixed integer domains of libtabby's player spec (section 10), worked out in inte
     python3 -I scripts/gen_dtab_tables.py --check    the same, but compare with the files on
                                                      disk instead of writing them
 
-It writes three files:
-    src/dtab/dtab_tables.h          the tables, as C doubles, for src/dtab/dtab.c
+It writes four files:
+    src/dtab/dtab_tables.h          the core tables, as C doubles, for src/dtab/dtab.c
+    src/dtab/dtab_tables_ext.h      the extended tables, for GEOM_DTAB_EXTENDED builds
     include/geom/dtab/sha256.h      each table's sha256 over its little-endian doubles
-    test/dtab/dtab_expected.h       the same values as bit patterns, for test/dtab/test_dtab.c
+    test/dtab/dtab_expected.h       the core values as bit patterns, for test/dtab/test_dtab.c
 
 How the values are computed. Every input is a double, so it's an exact binary fraction. ln 2
 comes from 2 atanh(1/3) and ln n from k ln 2 + 2 atanh((n - 2^k) / (n + 2^k)), 2^t from
@@ -21,24 +22,27 @@ w doubles and it starts over. None of these values sits exactly halfway between 
 
 Then it checks its values over each of the spec tool's ten domains, which are wider than the
 core tables for the pitch envelope and the cutoff, against the hashes that tool printed. And
-for every core entry where the host's libm differs (through Python's math module: pow, and
-exp2 as well, since a compiler may call exp2 for pow(2, t)), it checks that the player ends up
-the same either way:
-    - the pitch envelope and the arpeggio: the truncated product with every period 1..65535;
+for every entry, core or extended, where the host's libm differs (through Python's math
+module: pow, and exp2, which the player's reference build called for pow(2, t)), it works out
+what the player does with each value (spec section 10.5):
+    - the pitch envelope and the arpeggio: the truncated product with every int32 period. It
+      finds the smallest period magnitude where the products differ and fails if that's below
+      the spec's bound (11,628,726 for the core tables, 924,615 for the rest);
+    - the cutoff: the stored filter values at every rate 4000..192000, and for the 1.x
+      extended form the three filter coefficients for every resonance as well;
     - the resonance: the value rounded to float;
-    - the cutoff, at every rate 4000..192000: the spec doesn't give the rate factor, so only an
-      equal double passes;
-    - sin: the player multiplies it by 0; ln: the spec doesn't give what's added after it, so
-      only an equal double passes.
-It also reports the size of the extended tables for question M1 of the spec. The re-checks are
-meant for the spec's reference platform (macOS arm64); elsewhere they compare with that host's
-libm instead, and can fail where the tables are still right.
+    - ln: the gain under both gain laws for every amp 0..100 and mixing level -32768..32767;
+    - sin: nothing, since the player multiplies it by 0.
+It also works out which pitch-envelope inputs the extended tables need, for question M1 of the
+spec, and checks the extended ranges against that. The re-checks are meant for the spec's
+reference platform (macOS arm64); elsewhere they compare with that host's libm instead.
 """
 import hashlib
 import math
 import os
 import struct
 import sys
+from array import array
 from fractions import Fraction
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -49,9 +53,17 @@ ROOT = os.path.dirname(HERE)
 ERR = 1 << 24
 START_BITS = 160
 
-PERIODS = range(1, 65536)        # every period the player holds (spec section 10.2)
-RATES = range(4000, 192001)      # every output rate the player accepts (spec section 10.3)
+# The player's periods are 32-bit signed integers, and any of them, 0 and negative ones
+# included, can be multiplied by a pitch-envelope or arpeggio power (spec section 10.5,
+# answers 3 and 8). The product converts to int32 with saturation.
 INT_MIN, INT_MAX = -(1 << 31), (1 << 31) - 1
+RATES = range(4000, 192001)      # every output rate the player accepts (spec section 10.3)
+# Section 10.2's bounds: below these period magnitudes the correctly rounded powers give the
+# reference's state. The core bound covers pe 0..2048, the other every pe.
+PERIOD_BOUND_CORE = 11628726
+PERIOD_BOUND = 924615
+RK_FACTOR = 0.0012169999536126852    # the 2.x cutoff's float rate constant (answer 2)
+CB_FACTOR = 0.001217                 # the 1.x cutoff's double rate constant (answer 2)
 
 
 def f32(v):
@@ -169,8 +181,9 @@ def cr_exp2(t):
 # ---- the domains ----------------------------------------------------------------------------
 
 class Domain:
-    def __init__(self, name, kind, arg, first, last):
+    def __init__(self, name, kind, arg, first, last, base=None):
         self.name, self.kind, self.arg, self.first, self.last = name, kind, arg, first, last
+        self.base = base or name   # the function it's a table of: 'penv' for 'penv_lo'
 
     def inputs(self):
         return range(self.first, self.last + 1)
@@ -205,6 +218,20 @@ CORE = [
     Domain('cut_c3', 'pow2', ARG['cut_c3'], 0, 127),
     Domain('cut_24', 'pow2', ARG['cut_24'], 0, 127),
     Domain('cut_120', 'pow2', ARG['cut_120'], 0, 127),
+]
+
+# The extended tables (GEOM_DTAB_EXTENDED), after the core ones in the id order: option (a) of
+# the spec's question M1. For the pitch envelope that's only the pe where the player's product
+# with some int32 period depends on the value: not 0 for every period, and not saturated for
+# every nonzero one. main() works that out again and checks it against these ranges. For the
+# cutoff it's all of x 128..2047.
+EXTENDED = [
+    Domain('penv_lo', 'pow2', ARG['penv'], -22783, -1, 'penv'),
+    Domain('penv_hi', 'pow2', ARG['penv'], 2049, 24832, 'penv'),
+    Domain('cut_c2_ext', 'pow2', ARG['cut_c2'], 128, 2047, 'cut_c2'),
+    Domain('cut_c3_ext', 'pow2', ARG['cut_c3'], 128, 2047, 'cut_c3'),
+    Domain('cut_24_ext', 'pow2', ARG['cut_24'], 128, 2047, 'cut_24'),
+    Domain('cut_120_ext', 'pow2', ARG['cut_120'], 128, 2047, 'cut_120'),
 ]
 
 # The spec tool's ten domains and the hashes it printed on the reference Mac. The pitch
@@ -252,43 +279,184 @@ def period_product(period, v):
     return INT_MIN if p < INT_MIN else INT_MAX if p > INT_MAX else p
 
 
-def same_for_every_period(a, b):
-    return all(period_product(p, a) == period_product(p, b) for p in PERIODS)
+def _first_mul_in(a, m, lo, hi):
+    """The smallest x >= 0 with lo <= a x mod m <= hi, or None, for 0 <= lo <= hi < m. The usual
+    Euclid-like recursion: if no multiple of a lands in [lo, hi] directly, the y with
+    a x - m y in [lo, hi] solve the same problem one step down, with (m mod a, a)."""
+    if lo == 0:
+        return 0
+    if a == 0:
+        return None
+    x = -(-lo // a)
+    if a * x <= hi:
+        return x
+    y = _first_mul_in(m % a, a, (-hi) % a, (-lo) % a)
+    if y is None:
+        return None
+    x = -(-(lo + m * y) // a)
+    return x if a * x - m * y <= hi else None
 
 
-def constant_over_periods(v):
-    """Whether the truncated product is the same for every period. It only grows with the
-    period, so the ends decide it."""
-    return period_product(PERIODS[0], v) == period_product(PERIODS[-1], v)
+def first_mod_in(a, b, m, lo, hi):
+    """The smallest x >= 0 with lo <= (a x + b) mod m <= hi, or None."""
+    if hi - lo + 1 >= m:
+        return 0
+    a %= m
+    l2, h2 = (lo - b) % m, (hi - b) % m
+    if l2 <= h2:
+        return _first_mul_in(a, m, l2, h2)
+    found = [x for x in (_first_mul_in(a, m, 0, h2), _first_mul_in(a, m, l2, m - 1)) if x is not None]
+    return min(found) if found else None
 
 
-def recheck(d, label, lib, cr, failures):
-    """Compares the host's function with the table for one core domain, and checks that every
-    difference vanishes in what the player does with the value."""
+def min_period(a, b):
+    """The smallest period magnitude 1..2^31 at which the player's truncated products with the
+    positive doubles a and b differ, or None. The product is odd in the period, so negative
+    periods give the same answer, and period 0 gives 0 for both.
+
+    Searching 2^31 periods one at a time is too slow here, so for each range [2^j, 2^(j+1)) it
+    asks for the periods where an integer could fall between the two products, allowing half
+    an ulp of rounding on each side. That's a linear congruence in exact integers, which
+    first_mod_in solves; each period it finds is then checked with the real double products,
+    and the search goes on past any that don't differ."""
+    lo, hi = min(a, b), max(a, b)
+    top = min(1 << 31, int(2.0 ** 31 / lo) + 2)   # past here both products saturate
+    fl, fh = Fraction(lo), Fraction(hi)
+    j = 0
+    while True:
+        p0, p1 = 1 << j, min(1 << (j + 1), top + 1)
+        if p0 >= p1:
+            return None
+        eps = Fraction(2) ** (math.frexp(p1 * hi)[1] - 54)   # half an ulp of the largest product
+        d = max(fl.denominator, fh.denominator, eps.denominator)
+        h, w, e = int(fh * d), int((fh - fl) * d), int(eps * d)
+        x0 = p0
+        while x0 < p1:
+            k = first_mod_in(h, (h * x0 + e) % d, d, 0, p1 * w + 2 * e)
+            if k is None or x0 + k >= p1:
+                break
+            p = x0 + k
+            if period_product(p, a) != period_product(p, b):
+                return p
+            x0 = p + 1
+        j += 1
+
+
+def forced(v):
+    """Whether the player's product with v is the same for every int32 period whatever v's
+    last bits are: 0 for every period, or saturated for every nonzero one. The product only
+    grows with the period, so the ends decide it."""
+    if period_product(INT_MIN, v) == 0 and period_product(INT_MAX, v) == 0:
+        return True
+    return period_product(1, v) == INT_MAX and period_product(-1, v) == INT_MIN
+
+
+def f32_list(values):
+    """Each double rounded to float, as doubles."""
+    return list(array('f', values))
+
+
+def cutoff_states(form, x, value, cut24):
+    """What the player stores for cutoff input x at every rate, given the value of the form's
+    power and, for the 1.x extended form, of 2^(-x/24) (spec section 10.5, answer 2). A list of
+    floats for three of the forms; for 1.x extended, the double c, whose filter coefficients
+    cutoff_coeffs_1x_ext works out."""
+    if form in ('cut_c2', 'cut_c3'):
+        rk = f32_list([r * f32(RK_FACTOR) for r in f32_list(list(RATES))])
+        if form == 'cut_c2':
+            return f32_list([k * value for k in rk])
+        return f32_list([max(k * value, 0.5) for k in rk])
+    cb = f32_list([(cut24 * r) * CB_FACTOR for r in RATES])
+    if form == 'cut_24':
+        return cb
+    return [max(c * value, 0.5) for c in cb]
+
+
+def coeffs_1x_ext(c, d):
+    """The three stored filter coefficients for the 1.x extended form, from the double c and
+    the resonance's float d (answer 2)."""
+    e = f32(c * c)
+    dd = f32((2 * d - (1 - 2 * d) / c) * c)
+    g = 1 / ((e + dd) + 1)
+    b = (e + e) + dd
+    return f32(g), f32(b * g), f32((1 - g) - b * g)
+
+
+def cutoff_differs(form, x, a, b, a24, b24, res_d):
+    """The rates (and for 1.x extended, resonances) where the player's stored cutoff differs
+    between two sets of values, as a count."""
+    sa, sb = cutoff_states(form, x, a, a24), cutoff_states(form, x, b, b24)
+    if form != 'cut_120':
+        return sum(1 for u, v in zip(sa, sb) if u != v)
+    n = 0
+    for u, v in zip(sa, sb):
+        if u != v:
+            n += sum(1 for d in res_d if coeffs_1x_ext(u, d) != coeffs_1x_ext(v, d))
+    return n
+
+
+def gain_differs(a, b):
+    """Whether two values of ln n give a different gain for some amp 0..100 and mixing level
+    (taken as -32768..32767) under either gain law (spec section 10.5, answer 7)."""
+    ya, yb = a * 20.0, b * 20.0
+    za, zb = 20.0 * a, 20.0 * b
+    if ya == yb and za == zb:
+        return False
+    for amp in range(101):
+        for level in range(-32768, 32768):
+            k = float(amp + level - 40)
+            if math.trunc(ya + k) != math.trunc(yb + k):
+                return True
+            if math.trunc(((za + amp) + level - 64.0) + 20.0) != math.trunc(((zb + amp) + level - 64.0) + 20.0):
+                return True
+    return False
+
+
+def recheck(d, label, lib, full, failures, bounds):
+    """Compares the host's function with one table, and checks that every difference vanishes
+    in what the player does with the value. full holds the correctly rounded values of every
+    base function over the tool's domains."""
+    cr = full[d.base]
     diff = [i for i in d.inputs() if lib(d.arg(i)) != cr[i]]
-    note = ''
-    if d.name in ('penv', 'arp'):
-        bad = [i for i in diff if not same_for_every_period(cr[i], lib(d.arg(i)))]
-        note = 'the truncated product agrees for every period 1..65535' if not bad else \
-            'the truncated product DIFFERS at %r' % bad
+    note, bad = '', []
+    if d.base in ('penv', 'arp'):
+        # the smallest period magnitude at which each difference shows in the product
+        found = [(min_period(cr[i], lib(d.arg(i))), i) for i in diff]
+        found = [(p, i) for p, i in found if p is not None]
+        limit = PERIOD_BOUND_CORE if d.name in ('penv', 'arp') else PERIOD_BOUND
+        bad = [i for p, i in found if p < limit]
+        if found:
+            p, i = min(found)
+            bounds.append((p, d.name, label, i))
+            note = 'the product first differs at period magnitude %d (pe %d)' % (p, i)
+        else:
+            note = 'the product agrees for every int32 period' if diff else ''
+        if bad:
+            note += '; BELOW the spec\'s bound %d at %r' % (limit, bad)
     elif d.name.startswith('res_'):
         bad = [i for i in diff if f32(cr[i]) != f32(lib(d.arg(i)))]
         note = 'both round to the same float' if not bad else 'the floats DIFFER at %r' % bad
-    elif d.name.startswith('cut_'):
-        # Equal doubles give the player the same cutoff at every rate, whatever it multiplies
-        # by. The spec doesn't give the rate factor, so a differing entry can't be checked.
-        bad = diff
-        note = 'every rate %d..%d gets the same value' % (RATES[0], RATES[-1]) if not bad else \
-            'DIFFERS, and the spec gives no rate factor to check rates %d..%d with' % (RATES[0], RATES[-1])
+    elif d.base.startswith('cut_'):
+        # every rate, and for 1.x extended every resonance, on what the player stores; the 1.x
+        # extended form also takes 2^(-x/24) at the same x, compared the same way
+        if d.base == 'cut_120':
+            diff = [i for i in d.inputs() if lib(d.arg(i)) != cr[i] or lib(ARG['cut_24'](i)) != full['cut_24'][i]]
+        res_d = [f32(full['res_c'][r]) for r in range(128)]
+        for i in diff:
+            n = cutoff_differs(d.base, i, cr[i], lib(d.arg(i)), full['cut_24'][i], lib(ARG['cut_24'](i)), res_d)
+            if n:
+                bad.append(i)
+        rates = 'every rate %d..%d' % (RATES[0], RATES[-1])
+        note = ('the stored coefficients agree at ' + rates) if not bad else 'the stored coefficients DIFFER at %r' % bad
     elif d.name == 'sin':
-        bad = []
         note = 'the player multiplies by 2 * (50 - 50) = 0' if diff else ''
     else:
-        bad = diff
-        note = 'DIFFERS; the spec doesn\'t give the integers added after ln to check it with' if bad else ''
+        bad = [i for i in diff if gain_differs(cr[i], lib(d.arg(i)))]
+        note = 'the gain agrees for every amp and level' if not bad else 'the gain DIFFERS at %r' % bad
     if bad:
         failures.append('%s against host %s' % (d.name, label))
-    print('  %-8s %-4s %d differ %s %s' % (d.name, label, len(diff), diff if diff else '', note))
+    shown = diff if len(diff) <= 12 else '%r ...' % diff[:12]
+    print('  %-11s %-4s %d differ %s %s' % (d.name, label, len(diff), shown if diff else '', note))
 
 
 # ---- output ---------------------------------------------------------------------------------
@@ -311,6 +479,7 @@ GENERATED = ('/* Generated by scripts/gen_dtab_tables.py from correctly rounded 
 
 
 def render(tables, hashes):
+    """The generated files, keyed by their paths under the repository."""
     out = {}
     body = [GENERATED.rstrip('\n'),
             '/* The dtab module\'s tables, in the order of the GEOM_DTAB_TABLE_* ids. Included only by',
@@ -324,13 +493,25 @@ def render(tables, hashes):
     out[os.path.join('src', 'dtab', 'dtab_tables.h')] = '\n'.join(body) + '\n'
 
     body = [GENERATED.rstrip('\n'),
+            '/* The dtab module\'s extended tables, in the order of their GEOM_DTAB_TABLE_* ids. Included',
+            ' * only by src/dtab/dtab.c, and only when it\'s built with GEOM_DTAB_EXTENDED. */',
+            '#ifndef GEOM_DTAB_TABLES_EXT_H', '#define GEOM_DTAB_TABLES_EXT_H', '']
+    for d in EXTENDED:
+        body.append('/* %s, %d..%d */' % (DESCRIBE[d.base], d.first, d.last))
+        body.append(c_array('double', 'dtab_' + d.name, tables[d.name], c_double, 3))
+        body.append('')
+    body.append('#endif')
+    out[os.path.join('src', 'dtab', 'dtab_tables_ext.h')] = '\n'.join(body) + '\n'
+
+    body = [GENERATED.rstrip('\n'),
             '/* geom/dtab/sha256.h: the sha256 of each dtab table, taken over its entries as',
             ' * little-endian doubles in domain order, as lowercase hexadecimal. The ln, sin, arpeggio',
             ' * and resonance pins equal the hashes libtabby\'s player spec gives for those domains;',
             ' * the spec hashes the pitch envelope and the cutoff over wider domains than the core',
-            ' * tables cover. Included by geom/dtab/dtab.h. */',
+            ' * tables cover. The _LO, _HI and _EXT pins are the extended tables\', built with',
+            ' * GEOM_DTAB_EXTENDED. Included by geom/dtab/dtab.h. */',
             '#ifndef GEOM_DTAB_SHA256_H', '#define GEOM_DTAB_SHA256_H', '']
-    for d in CORE:
+    for d in CORE + EXTENDED:
         body.append('#define GEOM_DTAB_SHA256_%s "%s"' % (d.name.upper(), hashes[d.name]))
     body += ['', '#endif']
     out[os.path.join('include', 'geom', 'dtab', 'sha256.h')] = '\n'.join(body) + '\n'
@@ -398,44 +579,51 @@ def main():
         print('  %-8s %5d entries  %s%s' % (d.name, len(tables[d.name]), hashes[d.name],
                                              '  (= the tool\'s)' if same else ''))
 
+    print('\nExtended tables (%d entries, %d bytes as doubles):' % (
+        sum(d.last - d.first + 1 for d in EXTENDED), 8 * sum(d.last - d.first + 1 for d in EXTENDED)))
+    for d in EXTENDED:
+        tables[d.name] = [full[d.base][i] for i in d.inputs()]
+        hashes[d.name] = sha256_doubles(tables[d.name])
+        print('  %-11s %5d entries  %s' % (d.name, len(tables[d.name]), hashes[d.name]))
+
     # Re-checks against the host libm. A compiler may call exp2(t) where the source says
     # pow(2, t) (Clang does at -O1 and up), so the powers of two are checked against both.
+    bounds = []
     print('\nAgainst the host libm (%s):' % sys.platform)
-    for d in CORE:
+    for d in CORE + EXTENDED:
         for label, lib in HOST[kind_of(d.name)]:
-            recheck(d, label, lib, full[d.name], failures)
+            recheck(d, label, lib, full, failures, bounds)
+    for label, _ in HOST['pow2']:
+        core = [b for b in bounds if b[2] == label and b[1] in ('penv', 'arp')]
+        rest = [b for b in bounds if b[2] == label]
+        print('  host %s: the smallest period magnitude where a pitch-envelope product differs is %s in the'
+              ' core and %s overall (the spec\'s bounds: %d and %d)' % (
+                  label, min(core)[0] if core else 'none', min(rest)[0] if rest else 'none',
+                  PERIOD_BOUND_CORE, PERIOD_BOUND))
 
-    # Question M1: the extended inputs
-    print('\nQuestion M1, the extended tables (not built):')
-    lo_need = [pe for pe in range(-32768, 0) if not constant_over_periods(full['penv'][pe])]
-    hi_need = [pe for pe in range(2049, 32768) if not constant_over_periods(full['penv'][pe])]
+    # Question M1: which extended inputs the player needs
+    print('\nQuestion M1, option (a), over every int32 period:')
+    lo_need = [pe for pe in range(-32768, 0) if not forced(full['penv'][pe])]
+    hi_need = [pe for pe in range(2049, 32768) if not forced(full['penv'][pe])]
     ext = 32768 + 32767 - 2048
-    print('  pitch envelope, full: %d entries, %d bytes' % (ext, ext * 8))
     need = len(lo_need) + len(hi_need)
-    print('  pitch envelope, option (a): pe %d..%d and %d..%d, %d entries, %d bytes' % (
+    print('  pitch envelope: the whole extended range is %d entries, %d bytes' % (ext, ext * 8))
+    print('  needed: pe %d..%d and %d..%d, %d entries, %d bytes' % (
         lo_need[0], lo_need[-1], hi_need[0], hi_need[-1], need, need * 8))
-    print('    pe below %d: the product saturates at %d for every period' % (lo_need[0], INT_MAX))
-    print('    pe above %d: the product is 0 for every period' % hi_need[-1])
+    print('    pe below %d: 2^t >= 2^31, so every nonzero period saturates' % lo_need[0])
+    print('    pe above %d: 2^t < 2^-31, so every period gives 0' % hi_need[-1])
     need_set = set(lo_need) | set(hi_need)
     gaps = [pe for pe in list(range(lo_need[0], lo_need[-1] + 1)) + list(range(hi_need[0], hi_need[-1] + 1))
             if pe not in need_set]
     if gaps:
-        print('    (%d inputs inside those ranges are constant too)' % len(gaps))
-    ext_pe = list(range(-32768, 0)) + list(range(2049, 32768))
-    for label, lib in HOST['pow2']:
-        ext_diff = [pe for pe in ext_pe if lib(ARG['penv'](pe)) != full['penv'][pe]]
-        ext_bad = [pe for pe in ext_diff if not same_for_every_period(full['penv'][pe], lib(ARG['penv'](pe)))]
-        print('    host %s differs at %d extended inputs; the truncated product differs at %d of them%s' % (
-            label, len(ext_diff), len(ext_bad), (' (%r)' % ext_bad[:10]) if ext_bad else ''))
+        failures.append('%d inputs inside the needed ranges are forced' % len(gaps))
+    penv_ext = [(d.first, d.last) for d in EXTENDED if d.base == 'penv']
+    if penv_ext != [(lo_need[0], lo_need[-1]), (hi_need[0], hi_need[-1])]:
+        failures.append('the extended pitch envelope ranges %r aren\'t the needed ones' % penv_ext)
     cut_ext = 4 * (2048 - 128)
-    print('  cutoff, x 128..2047 in four forms: %d entries, %d bytes. The cutoff is rounded to float,' % (cut_ext, cut_ext * 8))
-    print('    not truncated, so option (a) trims nothing there without the rate factor.')
-    for label, lib in HOST['pow2']:
-        cut_diff = {n: [x for x in range(128, 2048) if lib(ARG[n](x)) != full[n][x]]
-                    for n in ('cut_c2', 'cut_c3', 'cut_24', 'cut_120')}
-        print('    host %s differs at %s' % (label, ', '.join('%s %r' % (n, v) for n, v in cut_diff.items() if v) or 'none'))
+    print('  cutoff, x 128..2047 in four forms: %d entries, %d bytes, all kept' % (cut_ext, cut_ext * 8))
     total = need + cut_ext
-    print('  option (a) in all: %d entries, %d bytes' % (total, total * 8))
+    print('  extended set in all: %d entries, %d bytes' % (total, total * 8))
 
     # Write or compare
     files = render(tables, hashes)

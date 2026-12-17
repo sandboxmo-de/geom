@@ -7,8 +7,9 @@
 # When the clean-room spec's vectors are there (GEOM_GF_VECTORS, default
 # ../cleanroom-spec/vectors), a second
 # build with GEOM_GAMEFLOAT=ON runs the gamefloat tests against them, also mounted read-only.
-# Two more builds have GEOM_DTAB=ON, one reading the tables and one with GEOM_DTAB_LIBM=ON,
-# which lists where glibc differs from the tables.
+# Four more builds have GEOM_DTAB=ON, with and without GEOM_DTAB_EXTENDED and GEOM_DTAB_LIBM;
+# the libm ones list where glibc differs from the tables. The generator's checks run too, against
+# glibc, when the image has python3.
 #
 #   scripts/run_nova_docker.sh [image]
 #
@@ -36,15 +37,22 @@ docker run --rm --platform linux/arm64 --network none \
     /tmp/b/test/test_trig -v | tail -8
     /tmp/b/test/test_exp -v
     /tmp/b/test/test_determinism
-    for libm in OFF ON; do
-      echo "== GEOM_DTAB=ON GEOM_DTAB_LIBM=$libm"
-      cmake -S /geom -B /tmp/dt$libm -G Ninja -DCMAKE_BUILD_TYPE=Release -DGEOM_SANDBOX_INCLUDE=/sbx-include \
-        -DGEOM_DTAB=ON -DGEOM_DTAB_LIBM=$libm >/dev/null
-      cmake --build /tmp/dt$libm 2>&1 | grep -E "warning|error" || true
-      (cd /tmp/dt$libm && ctest --output-on-failure | tail -3)
-      /tmp/dt$libm/test/test_determinism | tail -2
-      /tmp/dt$libm/test/test_dtab -v
+    for ext in OFF ON; do
+      for libm in OFF ON; do
+        echo "== GEOM_DTAB=ON GEOM_DTAB_EXTENDED=$ext GEOM_DTAB_LIBM=$libm"
+        b=/tmp/dt$ext$libm
+        cmake -S /geom -B $b -G Ninja -DCMAKE_BUILD_TYPE=Release -DGEOM_SANDBOX_INCLUDE=/sbx-include \
+          -DGEOM_DTAB=ON -DGEOM_DTAB_EXTENDED=$ext -DGEOM_DTAB_LIBM=$libm >/dev/null
+        cmake --build $b 2>&1 | grep -E "warning|error" || true
+        (cd $b && ctest --output-on-failure | tail -3)
+        $b/test/test_determinism | grep -E "dtab|determinism"
+        $b/test/test_dtab -v
+      done
     done
+    if command -v python3 >/dev/null; then
+      echo "== scripts/gen_dtab_tables.py --check, against glibc"
+      python3 -I /geom/scripts/gen_dtab_tables.py --check | sed -n "/Against/,\$p"
+    fi
     if [ "$GF" = 1 ]; then
       for o in -O0 -O2; do
         echo "== GEOM_GAMEFLOAT=ON $o"

@@ -57,8 +57,8 @@ if(GEOM_GAMEFLOAT)
   endif()
 endif()
 
-# dtab (GEOM_DTAB=ON): the pins, the generator's values, the functions, and the libm option's
-# differences when that's on.
+# dtab (GEOM_DTAB=ON): the pins, the generator's values, the functions, where the _or_libm
+# functions take each value from, and the libm option's differences when that's on.
 if(GEOM_DTAB)
   geom_test(test_dtab dtab/test_dtab.c)
 endif()
@@ -98,6 +98,9 @@ if(CMAKE_CXX_COMPILER)
     target_compile_definitions(geom_cxx PUBLIC GEOM_DTAB=1)
     if(GEOM_DTAB_LIBM)
       target_compile_definitions(geom_cxx PUBLIC GEOM_DTAB_LIBM=1)
+    endif()
+    if(GEOM_DTAB_EXTENDED)
+      target_compile_definitions(geom_cxx PUBLIC GEOM_DTAB_EXTENDED=1)
     endif()
   endif()
   set_target_properties(geom_cxx PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
