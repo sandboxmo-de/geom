@@ -42,6 +42,18 @@ if(GEOM_GAMEFLOAT)
     src/gamefloat/gf_units.c)
 endif()
 
+# dtab: double-precision ln, sin and powers of two over fixed integer domains, from generated
+# tables (include/geom/dtab/dtab.h). Off by default; with it off, nothing in the build changes.
+# GEOM_DTAB_LIBM makes its functions call the C library's log, sin and pow instead, to compare
+# against.
+option(GEOM_DTAB "Build the optional dtab module" OFF)
+option(GEOM_DTAB_LIBM "dtab: call the C library instead of reading the tables" OFF)
+if(GEOM_DTAB)
+  list(APPEND GEOM_SOURCES src/dtab/dtab.c)
+elseif(GEOM_DTAB_LIBM)
+  message(WARNING "geom: GEOM_DTAB_LIBM does nothing without GEOM_DTAB")
+endif()
+
 # GCC may merge byte reads into a wider load at an odd address; Broadway traps on a float load
 # there and Dolphin doesn't.
 if(NINTENDO_WII)
@@ -54,11 +66,18 @@ target_compile_options(geom PUBLIC ${GEOM_FP_FLAGS})
 if(GEOM_GAMEFLOAT)
   target_compile_definitions(geom PUBLIC GEOM_GAMEFLOAT=1)
 endif()
+if(GEOM_DTAB)
+  target_compile_definitions(geom PUBLIC GEOM_DTAB=1)
+  if(GEOM_DTAB_LIBM)
+    target_compile_definitions(geom PUBLIC GEOM_DTAB_LIBM=1)
+  endif()
+endif()
 set_target_properties(geom PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 if(NOT MSVC)
   target_compile_options(geom PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
 endif()
-# sqrtf is the only libm function geom calls; some platforms keep it in libm
+# sqrtf is the only libm function geom calls (and log, sin and pow with GEOM_DTAB_LIBM); some
+# platforms keep them in libm
 find_library(GEOM_LIBM m)
 if(GEOM_LIBM)
   target_link_libraries(geom PUBLIC ${GEOM_LIBM})

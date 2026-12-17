@@ -11,6 +11,9 @@
 #include <string.h>
 
 #include "geom/geom.h"
+#if GEOM_DTAB
+#include "geom/dtab/dtab.h"
+#endif
 
 /* The expected digests, from the first run on macOS arm64. Section order as in `sections`. */
 static const uint64_t expected[] = {
@@ -20,6 +23,9 @@ static const uint64_t expected[] = {
     0x1bbf17d9c75b19c8ull, /* sweeps */
     0x69faef0743461e2full, /* grid */
     0xb9948aed26483238ull, /* exp2 */
+#if GEOM_DTAB
+    0xc297075636711d5aull, /* dtab tables, only with GEOM_DTAB */
+#endif
 };
 
 typedef struct Hash {
@@ -314,6 +320,24 @@ static void section_exp2(Hash* s) {
   for (int32_t i = -10 * 65536; i < 10 * 65536; i++) hash_f(s, geom_exp2f((float)i * (1.0f / 65536.0f)));
 }
 
+#if GEOM_DTAB
+static void section_dtab(Hash* s) {
+  /* every table entry, low word first, with each table's first input and count; the same with
+   * or without GEOM_DTAB_LIBM, since that changes only what the functions return */
+  for (int id = 0; id < GEOM_DTAB_TABLE_COUNT; id++) {
+    const GeomDtabTable* t = geom_dtab_table(id);
+    hash_u32(s, (uint32_t)t->first);
+    hash_u32(s, (uint32_t)t->count);
+    for (int i = 0; i < t->count; i++) {
+      uint64_t u;
+      memcpy(&u, &t->values[i], sizeof u);
+      hash_u32(s, (uint32_t)u);
+      hash_u32(s, (uint32_t)(u >> 32));
+    }
+  }
+}
+#endif
+
 typedef struct Section {
   const char* name;
   void (*run)(Hash* s);
@@ -326,6 +350,9 @@ static const Section sections[] = {
     {"sweeps", section_sweep},
     {"grid", section_grid},
     {"exp2", section_exp2},
+#if GEOM_DTAB
+    {"dtab tables", section_dtab},
+#endif
 };
 
 int geom_determinism_run(int print_all) {

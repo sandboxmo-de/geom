@@ -1,6 +1,7 @@
 # geom's tests. On the host they run under ctest. For the Wii (devkitPro's Wii.cmake) only the
-# determinism digest and the grid timing are built, as DOLs, plus the gamefloat vectors when
-# GEOM_GAMEFLOAT is on; scripts/run_wii.sh runs them in Dolphin.
+# determinism digest (with its dtab section when GEOM_DTAB is on) and the grid timing are
+# built, as DOLs, plus the gamefloat vectors when GEOM_GAMEFLOAT is on; scripts/run_wii.sh
+# runs them in Dolphin.
 
 if(NINTENDO_WII)
   add_executable(geom_determinism_wii wii/wii_main.c determinism.c)
@@ -56,6 +57,12 @@ if(GEOM_GAMEFLOAT)
   endif()
 endif()
 
+# dtab (GEOM_DTAB=ON): the pins, the generator's values, the functions, and the libm option's
+# differences when that's on.
+if(GEOM_DTAB)
+  geom_test(test_dtab dtab/test_dtab.c)
+endif()
+
 # The grid timing; built with the tests but not one of them. Run it by hand.
 add_executable(bench_grid bench_grid_main.c bench_grid.c)
 target_link_libraries(bench_grid PRIVATE geom)
@@ -87,6 +94,12 @@ if(CMAKE_CXX_COMPILER)
   add_library(geom_cxx STATIC ${cxx_sources})
   target_include_directories(geom_cxx PUBLIC ${PROJECT_SOURCE_DIR}/include PRIVATE ${PROJECT_SOURCE_DIR}/src)
   target_compile_options(geom_cxx PUBLIC ${GEOM_FP_FLAGS})
+  if(GEOM_DTAB)
+    target_compile_definitions(geom_cxx PUBLIC GEOM_DTAB=1)
+    if(GEOM_DTAB_LIBM)
+      target_compile_definitions(geom_cxx PUBLIC GEOM_DTAB_LIBM=1)
+    endif()
+  endif()
   set_target_properties(geom_cxx PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
   if(NOT MSVC)
     target_compile_options(geom_cxx PRIVATE -Wall -Wextra -Wpedantic)

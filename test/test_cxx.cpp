@@ -1,6 +1,9 @@
 // geom from C++: every header compiles as C++, and geom's sources, compiled as C++ into the
 // geom_cxx library this links against, give the same answers as the C build.
 #include "geom/geom.h"
+#if GEOM_DTAB
+#include "geom/dtab/dtab.h"
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -36,6 +39,20 @@ int main() {
   if (geom_grid_build(&d, cells, refs, 8, &g) != GEOM_GRID_OK) failures++;
   GeomGridRayHit rh;
   if (!geom_grid_ray(&g, geom_v3(0, 1, 0), geom_v3(0, -1, 0), 0, &rh) || rh.t != 0.5f) failures++;
+#if GEOM_DTAB
+  // the C++ build reads the same tables, or calls the same libm
+#ifdef GEOM_DTAB_LIBM
+  const int libm = 1;
+#else
+  const int libm = 0;
+#endif
+  const GeomDtabTable* tab = geom_dtab_table(GEOM_DTAB_TABLE_PENV);
+  if (!tab || tab->count != 2049 || geom_dtab_penv(1024) != 1.0 || geom_dtab_ln(2) != 0.6931471805599453 ||
+      geom_dtab_libm() != libm || !(geom_dtab_sin(128) != geom_dtab_sin(128))) {
+    std::printf("dtab\n");
+    failures++;
+  }
+#endif
   std::printf("test_cxx: %s\n", failures ? "failed" : "ok");
   return failures ? 1 : 0;
 }
