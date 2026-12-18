@@ -1,5 +1,5 @@
 # geom's tests. On the host they run under ctest. For the Wii (devkitPro's Wii.cmake) only the
-# determinism digest (with its dtab section when GEOM_DTAB is on) and the grid timing are
+# determinism digest (with its fx and dtab sections when those are on) and the grid timing are
 # built, as DOLs, plus the gamefloat vectors when GEOM_GAMEFLOAT is on; scripts/run_wii.sh
 # runs them in Dolphin.
 
@@ -63,6 +63,12 @@ if(GEOM_DTAB)
   geom_test(test_dtab dtab/test_dtab.c)
 endif()
 
+# fx (GEOM_FX=ON, the default): every input against the correctly rounded digests, and the
+# properties the header promises.
+if(GEOM_FX)
+  geom_test(test_fx fx/test_fx.c)
+endif()
+
 # The grid timing; built with the tests but not one of them. Run it by hand.
 add_executable(bench_grid bench_grid_main.c bench_grid.c)
 target_link_libraries(bench_grid PRIVATE geom)
@@ -94,6 +100,9 @@ if(CMAKE_CXX_COMPILER)
   add_library(geom_cxx STATIC ${cxx_sources})
   target_include_directories(geom_cxx PUBLIC ${PROJECT_SOURCE_DIR}/include PRIVATE ${PROJECT_SOURCE_DIR}/src)
   target_compile_options(geom_cxx PUBLIC ${GEOM_FP_FLAGS})
+  if(GEOM_FX)
+    target_compile_definitions(geom_cxx PUBLIC GEOM_FX=1)
+  endif()
   if(GEOM_DTAB)
     target_compile_definitions(geom_cxx PUBLIC GEOM_DTAB=1)
     if(GEOM_DTAB_LIBM)

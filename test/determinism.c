@@ -14,6 +14,9 @@
 #if GEOM_DTAB
 #include "geom/dtab/dtab.h"
 #endif
+#if GEOM_FX
+#include "geom/fx/fx.h"
+#endif
 
 /* The expected digests, from the first run on macOS arm64. Section order as in `sections`. */
 static const uint64_t expected[] = {
@@ -28,6 +31,9 @@ static const uint64_t expected[] = {
 #endif
 #if GEOM_DTAB_EXTENDED
     0x752daab78c999f92ull, /* dtab extended tables, only with GEOM_DTAB_EXTENDED */
+#endif
+#if GEOM_FX
+    0x8a72371365641b2eull, /* fx, only with GEOM_FX */
 #endif
 };
 
@@ -349,6 +355,24 @@ static void section_dtab(Hash* s) { hash_dtab_tables(s, 0, GEOM_DTAB_TABLE_COUNT
 static void section_dtab_ext(Hash* s) { hash_dtab_tables(s, GEOM_DTAB_TABLE_COUNT, GEOM_DTAB_TABLE_ALL); }
 #endif
 
+#if GEOM_FX
+/* sine and cosine of every angle in a turn and of 2^16 int32 angles spread over the whole range,
+ * then 2^x for every x in [-18, 16) in Q16 and for the same spread. It draws nothing from the
+ * random generator, so its digest doesn't depend on where it sits in the list, and
+ * scripts/gen_fx_tables.py prints the same value from its correctly rounded references. */
+static void section_fx(Hash* s) {
+  for (int32_t u = 0; u < 65536; u++) hash_u32(s, (uint32_t)geom_fx_sin(u));
+  for (int32_t u = 0; u < 65536; u++) hash_u32(s, (uint32_t)geom_fx_cos(u));
+  for (uint32_t i = 0; i < 65536u; i++) {
+    int32_t a = (int32_t)(i * 0x9E3779B1u);
+    hash_u32(s, (uint32_t)geom_fx_sin(a));
+    hash_u32(s, (uint32_t)geom_fx_cos(a));
+  }
+  for (int32_t x = -18 * 65536; x < 16 * 65536; x++) hash_u32(s, (uint32_t)geom_fx_exp2(x));
+  for (uint32_t i = 0; i < 65536u; i++) hash_u32(s, (uint32_t)geom_fx_exp2((int32_t)(i * 0x9E3779B1u)));
+}
+#endif
+
 typedef struct Section {
   const char* name;
   void (*run)(Hash* s);
@@ -366,6 +390,9 @@ static const Section sections[] = {
 #endif
 #if GEOM_DTAB_EXTENDED
     {"dtab extended", section_dtab_ext},
+#endif
+#if GEOM_FX
+    {"fx", section_fx},
 #endif
 };
 

@@ -61,6 +61,15 @@ else()
   endif()
 endif()
 
+# fx: sine, cosine and 2^x in 16.16 fixed point, integer arithmetic only (include/geom/fx/fx.h),
+# for builds with no floating point. On by default: it's about 2.5 KB of tables and code with no
+# libm and no platform differences, and from a static library it's only linked into programs that
+# call it. With it off, nothing in the build changes.
+option(GEOM_FX "Build the fx module (16.16 fixed-point sine, cosine and 2^x)" ON)
+if(GEOM_FX)
+  list(APPEND GEOM_SOURCES src/fx/fx.c)
+endif()
+
 # GCC may merge byte reads into a wider load at an odd address; Broadway traps on a float load
 # there and Dolphin doesn't.
 if(NINTENDO_WII)
@@ -72,6 +81,9 @@ target_include_directories(geom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(geom PUBLIC ${GEOM_FP_FLAGS})
 if(GEOM_GAMEFLOAT)
   target_compile_definitions(geom PUBLIC GEOM_GAMEFLOAT=1)
+endif()
+if(GEOM_FX)
+  target_compile_definitions(geom PUBLIC GEOM_FX=1)
 endif()
 if(GEOM_DTAB)
   target_compile_definitions(geom PUBLIC GEOM_DTAB=1)

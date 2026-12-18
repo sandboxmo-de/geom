@@ -4,6 +4,9 @@
 #if GEOM_DTAB
 #include "geom/dtab/dtab.h"
 #endif
+#if GEOM_FX
+#include "geom/fx/fx.h"
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -58,6 +61,16 @@ int main() {
   if (v != 1.0 || from != (libm ? GEOM_DTAB_FROM_LIBM : GEOM_DTAB_FROM_CORE) || none == none ||
       from_none != GEOM_DTAB_FROM_NONE) {
     std::printf("dtab\n");
+    failures++;
+  }
+#endif
+#if GEOM_FX
+  // the C++ build of fx gives the same integers: 1 / sqrt 2 at an eighth of a turn, sqrt 2
+  int32_t fs = 0, fc = 0;
+  geom_fx_sincos(8192, &fs, &fc);
+  if (fs != 46341 || fc != 46341 || geom_fx_sin(16384) != 65536 || geom_fx_exp2(32768) != 92682 ||
+      geom_fx_exp2(-17 * 65536) != 0) {
+    std::printf("fx\n");
     failures++;
   }
 #endif
