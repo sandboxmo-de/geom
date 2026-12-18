@@ -1,7 +1,8 @@
 # geom
 
 Math and collision in C99 that give the same bits on every platform. geom has vectors, 4x4
-matrices, quaternions, trigonometry and a base-2 exponential written without libm, shape tests, sphere sweeps against
+matrices, quaternions, trigonometry and a base-2 exponential written without libm, sine, cosine
+and 2^x in 16.16 fixed point for builds with no floating point, shape tests, sphere sweeps against
 triangles, and a uniform grid over static triangles. It was written for the Sandbox framework's
 core (os/sandbox) and is meant for any project that needs a simulation to replay identically on
 macOS, Windows, Linux, the Wii and the web.
@@ -44,12 +45,78 @@ its functions.
 | `shapes.h` | AABB (from points, triangle or sphere; union, expand, overlap, contains, closest point), sphere overlap tests, planes, triangle normal, area and degeneracy, rays, segment closest point |
 | `query.h` | `geom_ray_tri`, `geom_segment_tri`, `geom_ray_aabb`, `geom_segment_aabb`, `geom_closest_point_tri`, `geom_sphere_tri` |
 | `sweep.h` | `geom_sweep_sphere_tri`, `_tris` (an array), `_mesh` (vertices and indices), `_list` (strided records and an index list, such as `sbx_world_tris_in_box`'s output over `sbx_world_static`'s array), `geom_sweep_sphere_sphere` |
+| `fx/fx.h` | `geom_fx_sin`, `geom_fx_cos`, `geom_fx_sincos`, `geom_fx_exp2` in 16.16 fixed point (not included by `geom.h`) |
 | `grid.h` | `geom_grid_refs_needed`, `geom_grid_build` into caller memory, `geom_grid_box`, `geom_grid_path` (a segment or swept sphere), `geom_grid_ray`, `geom_grid_sweep_sphere` |
 
 A sweep returns the earliest time of impact in [0, 1], the contact point, the unit normal from
 the contact toward the sphere's center, which triangle, and which feature of it (face, edge or
 corner). A sphere that starts out touching a triangle is a hit at t = 0, flagged
 `started_inside`, unless it's moving away from it.
+
+## The fx module
+
+`include/geom/fx/fx.h` (prefix `geom_fx_`) has sine, cosine and 2^x in 16.16 fixed point, for
+builds with no floating point at all, such as an ARM7TDMI with no FPU. It uses only int32 and
+int64 multiplies, adds and shifts, and 2,568 bytes of constant tables: no floats, no division
+and no libm. Every result is the correctly rounded Q16 value, on every input.
+
+It's built by default (`GEOM_FX`, ON). Unlike gamefloat and dtab it isn't tied to one engine or
+one player, it's small, and it has no platform differences to opt into, so a fixed-point build
+can use it without setting anything; a program that doesn't call it doesn't link it, since geom
+is a static library. With `-DGEOM_FX=OFF` the library's objects are byte for byte the ones
+0.5.0 built, apart from the version number in `version.c`.
+
+| Function | Value | Input | Result |
+| --- | --- | --- | --- |
+| `geom_fx_sin(t)`, `geom_fx_cos(t)` | sin, cos of 2 pi t / 65536 | any int32; 65536 is a turn, only the low 16 bits matter | -65536..65536 |
+| `geom_fx_sincos(t, &s, &c)` | both, the same values | as above | |
+| `geom_fx_exp2(x)` | 2^(x / 65536) | any int32 | 0..INT32_MAX |
+
+exp2 is correctly rounded for x in -1114111..983039 (`GEOM_FX_EXP2_MIN` to `GEOM_FX_EXP2_MAX`,
+-17 + 2^-16 to 15 - 2^-16), where the result goes from 1 to 2,147,460,935. From x = 983040
+(15.0) up the true value is at least 2^31 and the result saturates to INT32_MAX. At x = -1114112
+(-17.0) the value is exactly half a unit, which rounds to even, to 0, and below that it's 0 too.
+Integer exponents give their power of two exactly. sin(0) is 0, sin of a quarter turn is
+exactly 65536, sin(-t) = -sin(t) and cos(t) = sin(t + 16384) for every t, and both repeat every
+65536.
+
+**How.** Sine folds the angle into the first quarter turn, x = 64 i + r with r in -32..31, and
+uses sin(a + d) = sin a - sin a (1 - cos d) + cos a sin d with a = 2 pi i / 1024 from a
+256-entry table and the two small terms of d = 2 pi r / 65536 from 33-entry tables. It adds that
+up in Q62 in a uint64 and rounds once. 2^x splits x into its integer part k and 16 fraction bits,
+takes 2^(fraction) as the product of three Q63 table entries (6, 5 and 5 bits of the fraction)
+with two 64 x 64-bit high products built from 32 x 32-bit ones, and shifts by k with rounding.
+
+| Table | Entries | Bytes |
+| --- | --- | ---: |
+| sin(2 pi i / 1024) in Q40, as 32 + 8 bits | 256 | 1,280 |
+| sin d in Q40, 1 - cos d in Q48 | 2 x 33 | 264 |
+| 2^(h / 64), 2^(m / 2048), 2^(l / 65536) in Q63 | 64 + 32 + 32 | 1,024 |
+
+The sine table needs its 8 extra bits. With sin a in Q32 alone, four angles in a turn (3679
+turns and its mirror images, where sin x * 65536 is within 6e-6 of a half) come out one unit off.
+The low bytes cost 256 bytes and one byte load.
+
+**Checks.** `scripts/gen_fx_tables.py` works out the references in integer arithmetic: pi from
+Machin's formula, ln 2 from 2 atanh(1/3), sin and e^x from their Taylor series, all with 128
+fraction bits and an error bound, and it stops if any rounding can't be decided from them. With
+mpmath installed it compares every reference with mpmath at 200 bits. It writes the tables, then
+runs a Python copy of `src/fx/fx.c`'s integer arithmetic, which gives the C code's bits, on all
+65,536 angles for each of sine and cosine, every exp2 input from -18.0 up to 16.0 (2,228,224
+of them), and 200,005 int32 values spread over the whole range, and fails if any result differs
+from the correctly rounded one. None does: the max error is 0 units for all three functions. It
+writes FNV-1a digests of the correctly rounded results to `test/fx/fx_expected.h`, and
+`test/fx/test_fx.c` checks the C functions against them block by block, on every angle and every
+exp2 input in [-18, 16), along with the properties above. As a second opinion the test also
+rounds the host libm's double `sin`, `cos` and `exp2`; on macOS arm64 and on Linux arm64 (glibc)
+that agrees on every input too.
+
+**No floating point.** `src/fx/fx.c` built with `clang --target=armv4t-none-eabi
+-mcpu=arm7tdmi -mfloat-abi=soft -ffreestanding` at -O0, -O2 and -Os has no floating-point or
+coprocessor instructions and, in ARM mode, no calls at all; the 64-bit products are `umull` and
+`umlal`, and the code is 640 bytes at -O2. In Thumb mode, which has no long multiply, it calls
+the compiler's integer helpers `__aeabi_lmul`, `__aeabi_llsl` and `__aeabi_llsr`, and nothing
+else.
 
 ## The gamefloat module
 
@@ -332,6 +399,12 @@ floats and 2^19 evenly spaced arguments. Inputs come from integer arithmetic onl
 random draw per statement, since C doesn't fix the order a call's arguments are evaluated in.
 NaNs are hashed as one value. The expected digests are checked into the test.
 
+With `GEOM_FX` on (the default) the last section, `fx`, hashes the fx functions
+over every angle in a turn, every exp2 input in [-18, 16) and 2^16 int32 values
+spread over the whole range. It draws nothing from the random generator, so its digest,
+`8a72371365641b2e`, is the same whichever other modules are built, and
+`scripts/gen_fx_tables.py` prints the same value from its correctly rounded references.
+
 | Platform | Compiler | How it ran | Result |
 | --- | --- | --- | --- |
 | macOS arm64 | Apple Clang 21 | ctest, at -O0, -O2 and -O3 | all match |
@@ -339,6 +412,10 @@ NaNs are hashed as one value. The expected digests are checked into the test.
 | Windows x64 | llvm-mingw Clang | every test program under CrossOver | all match |
 | WebAssembly | Emscripten 6.0.13 | ctest under node | all match |
 | Wii (Broadway) | devkitPPC GCC | `scripts/run_wii.sh`, in headless Dolphin | all match |
+
+The fx section is new in 0.6.0 and so far has run on macOS arm64 (ctest at -O0 and -O2, with
+and without dtab and gamefloat) and Linux arm64 (`scripts/run_nova_docker.sh`, in every build
+it makes). The Wii build compiles it, but hasn't been run with it yet.
 
 The Wii run was in Dolphin only. Dolphin emulates Broadway's FPU closely, but a run on a real
 Wii would settle it.
@@ -353,6 +430,9 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build
 cd build && ctest --output-on-failure
 ```
+
+`-DGEOM_FX=OFF` leaves out the fx module; `-DGEOM_GAMEFLOAT=ON` and `-DGEOM_DTAB=ON` add the
+other two optional modules.
 
 Tests build by default when geom is the top-level project. In another project,
 `add_subdirectory(geom)` and link `geom` (or `geom::geom`). The flag above comes with it.

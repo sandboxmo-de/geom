@@ -5,6 +5,19 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits. A fix that changes no result raises
 the patch number.
 
+## 0.6.0 (2026-12-17)
+
+- A new module, fx (`-DGEOM_FX`, on by default), in `include/geom/fx/fx.h`: `geom_fx_sin`,
+  `geom_fx_cos`, `geom_fx_sincos` and `geom_fx_exp2` in 16.16 fixed point, with angles in Q16
+  turns. Integer arithmetic only (int32 and int64 multiplies, adds and shifts), no libm, for
+  builds with no FPU. Every result is correctly rounded: sine and cosine on all 65,536 angles,
+  exp2 on its whole range, which saturates to INT32_MAX from 15.0 up and gives 0 from -17.0
+  down. 2,568 bytes of tables, from `scripts/gen_fx_tables.py`, which also checks a Python copy
+  of the arithmetic on every input.
+- With fx on, the digest test has a section for it, `fx`, after any dtab sections. The other
+  digests are unchanged. With `-DGEOM_FX=OFF` the build is the same as 0.5.0's apart from the
+  version number.
+
 ## 0.5.0 (2026-12-16)
 
 - `-DGEOM_DTAB_EXTENDED=ON` (with `GEOM_DTAB`, off by default) adds six extended dtab tables,
