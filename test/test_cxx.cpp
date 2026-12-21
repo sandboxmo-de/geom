@@ -7,6 +7,9 @@
 #if GEOM_FX
 #include "geom/fx/fx.h"
 #endif
+#if GEOM_F64
+#include "geom/f64/f64.h"
+#endif
 
 #include <cstdio>
 #include <cstring>
@@ -71,6 +74,14 @@ int main() {
   if (fs != 46341 || fc != 46341 || geom_fx_sin(16384) != 65536 || geom_fx_exp2(32768) != 92682 ||
       geom_fx_exp2(-17 * 65536) != 0) {
     std::printf("fx\n");
+    failures++;
+  }
+#endif
+#if GEOM_F64
+  // exact results, so the C++ build has to give them too; pi / 6 is asin 1/2 correctly rounded
+  if (geom_f64_pow(3.0, 33.0) != 5559060566555523.0 || geom_f64_log2(0.125) != -3.0 || geom_f64_exp2(10.0) != 1024.0 ||
+      geom_f64_asin(0.5) != 0.5235987755982989 || geom_f64_atan2(-0.0, -1.0) != -3.141592653589793) {
+    std::printf("f64\n");
     failures++;
   }
 #endif

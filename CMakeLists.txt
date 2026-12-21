@@ -70,6 +70,18 @@ if(GEOM_FX)
   list(APPEND GEOM_SOURCES src/fx/fx.c)
 endif()
 
+# f64: sin, cos, tan, their inverses, exp, exp2, log, log2 and pow in double precision, for any
+# double (include/geom/f64/f64.h). On by default for fx's reasons: it's tied to no engine or
+# player, it has no platform differences to opt into, and from a static library it's only linked
+# into programs that call it. With it off, nothing in the build changes.
+option(GEOM_F64 "Build the f64 module (double-precision elementary functions)" ON)
+if(GEOM_F64)
+  list(APPEND GEOM_SOURCES
+    src/f64/f64_trig.c
+    src/f64/f64_atan.c
+    src/f64/f64_exp.c)
+endif()
+
 # GCC may merge byte reads into a wider load at an odd address; Broadway traps on a float load
 # there and Dolphin doesn't.
 if(NINTENDO_WII)
@@ -84,6 +96,9 @@ if(GEOM_GAMEFLOAT)
 endif()
 if(GEOM_FX)
   target_compile_definitions(geom PUBLIC GEOM_FX=1)
+endif()
+if(GEOM_F64)
+  target_compile_definitions(geom PUBLIC GEOM_F64=1)
 endif()
 if(GEOM_DTAB)
   target_compile_definitions(geom PUBLIC GEOM_DTAB=1)

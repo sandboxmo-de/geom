@@ -17,6 +17,9 @@
 #if GEOM_FX
 #include "geom/fx/fx.h"
 #endif
+#if GEOM_F64
+#include "geom/f64/f64.h"
+#endif
 
 /* The expected digests, from the first run on macOS arm64. Section order as in `sections`. */
 static const uint64_t expected[] = {
@@ -34,6 +37,9 @@ static const uint64_t expected[] = {
 #endif
 #if GEOM_FX
     0x8a72371365641b2eull, /* fx, only with GEOM_FX */
+#endif
+#if GEOM_F64
+    0xbb8c4636b84d669bull, /* f64, only with GEOM_F64 */
 #endif
 };
 
@@ -373,6 +379,76 @@ static void section_fx(Hash* s) {
 }
 #endif
 
+#if GEOM_F64
+/* The bits as they are, NaNs included, since the f64 module returns only one. */
+static void hash_d(Hash* s, double d) {
+  uint64_t u;
+  memcpy(&u, &d, sizeof u);
+  hash_u32(s, (uint32_t)u);
+  hash_u32(s, (uint32_t)(u >> 32));
+}
+
+static double d_from_bits(uint64_t u) {
+  double d;
+  memcpy(&d, &u, sizeof d);
+  return d;
+}
+
+/* A double with the given sign bit and exponent field and 52 bits from r. */
+static double d_make(uint64_t sign, uint32_t field, uint64_t r) {
+  return d_from_bits(((sign & 1u) << 63) | ((uint64_t)field << 52) | (r & 0xFFFFFFFFFFFFFull));
+}
+
+static void f64_all(Hash* s, double x, double y) {
+  double sn, cs;
+  geom_f64_sincos(x, &sn, &cs);
+  hash_d(s, geom_f64_sin(x));
+  hash_d(s, geom_f64_cos(x));
+  hash_d(s, sn);
+  hash_d(s, cs);
+  hash_d(s, geom_f64_tan(x));
+  hash_d(s, geom_f64_asin(x));
+  hash_d(s, geom_f64_acos(x));
+  hash_d(s, geom_f64_atan(x));
+  hash_d(s, geom_f64_atan2(x, y));
+  hash_d(s, geom_f64_exp(x));
+  hash_d(s, geom_f64_exp2(x));
+  hash_d(s, geom_f64_log(x));
+  hash_d(s, geom_f64_log2(x));
+  hash_d(s, geom_f64_pow(x, y));
+}
+
+/* Every f64 function on: all pairs of 24 special values; 2^17 bit patterns spread over all
+ * doubles; 2^17 numbers of ordinary size, |x| from 2^-16 to 2^16; and 2^16 each close to 1, in
+ * [-1, 1) and in [-745, 745). The inputs are made from bits, and it draws nothing from the shared
+ * generator, so its digest doesn't depend on where it sits in the list. */
+static void section_f64(Hash* s) {
+  static const uint64_t special[24] = {
+      0x0000000000000000ull, 0x8000000000000000ull, 0x3FF0000000000000ull, 0xBFF0000000000000ull,
+      0x7FF0000000000000ull, 0xFFF0000000000000ull, 0x7FF8000000000000ull, 0xFFFC000000001234ull,
+      0x7FF0000000000001ull, 0x0000000000000001ull, 0x8000000000000001ull, 0x000FFFFFFFFFFFFFull,
+      0x0010000000000000ull, 0x7FEFFFFFFFFFFFFFull, 0xFFEFFFFFFFFFFFFFull, 0x4000000000000000ull,
+      0xC008000000000000ull, 0x3FE0000000000000ull, 0xBFE0000000000000ull, 0x3FF921FB54442D18ull,
+      0x400921FB54442D18ull, 0x4340000000000001ull, 0x3FEFFFFFFFFFFFFFull, 0x3FF0000000000001ull,
+  };
+  for (int i = 0; i < 24; i++)
+    for (int j = 0; j < 24; j++) f64_all(s, d_from_bits(special[i]), d_from_bits(special[j]));
+  uint64_t a = 0x243F6A8885A308D3ull;
+  for (uint32_t i = 0; i < (1u << 17); i++) {
+    a = a * 6364136223846793005ull + 1442695040888963407ull;
+    uint64_t u = a ^ (a >> 32), v = (u * 0x9E3779B97F4A7C15ull) ^ (u >> 29);
+    f64_all(s, d_from_bits(u), d_from_bits(v));
+    f64_all(s, d_make(u >> 63, 1007u + (uint32_t)((u >> 52) & 31u), u), d_make(v >> 63, 1018u + (uint32_t)((v >> 52) & 7u), v));
+    if (i & 1u) continue;
+    double w = d_make(0, 1023, v) - 1.0; /* [0, 1) in steps of 2^-52 */
+    double one = d_make(0, 1023, u >> 7);
+    f64_all(s, (i & 2u) ? one : 2.0 - one, d_make(v >> 63, 1023u + (uint32_t)((v >> 52) & 15u), v));
+    f64_all(s, (i & 2u) ? w : w - 1.0, w);
+    f64_all(s, (w - 0.5) * 1490.0, (w - 0.5) * 8.0);
+  }
+}
+#endif
+
 typedef struct Section {
   const char* name;
   void (*run)(Hash* s);
@@ -393,6 +469,9 @@ static const Section sections[] = {
 #endif
 #if GEOM_FX
     {"fx", section_fx},
+#endif
+#if GEOM_F64
+    {"f64", section_f64},
 #endif
 };
 
