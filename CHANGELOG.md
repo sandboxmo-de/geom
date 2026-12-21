@@ -5,6 +5,23 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits. A fix that changes no result raises
 the patch number.
 
+## 0.7.0 (2026-12-21)
+
+- A new module, f64 (`-DGEOM_F64`, on by default), in `include/geom/f64/f64.h`: `geom_f64_sin`,
+  `_cos`, `_sincos`, `_tan`, `_asin`, `_acos`, `_atan`, `_atan2`, `_exp`, `_exp2`, `_log`, `_log2`
+  and `_pow`, in double precision, for any double. The same bits on every platform, C99 Annex F's
+  special values, and one bit pattern for every NaN. The largest error found is 0.731 ulp, and
+  results that a double holds exactly are exact. 5,488 bytes of tables, from
+  `scripts/gen_f64_tables.py`; `docs/f64.md` has the methods and the error analysis.
+- With f64 on, the digest test has a section for it, `f64`, after all the others. The other
+  digests are unchanged. With `-DGEOM_F64=OFF` the build is the same as 0.6.0's apart from the
+  version number.
+- The f64 sources stop with an `#error` under `-ffast-math`, which geom has never supported. A
+  build that uses it anyway needs `-DGEOM_F64=OFF`.
+- `scripts/f64_search.c` looks for the module's largest errors with GNU MPFR, and
+  `scripts/gen_f64_vectors.py` checks it against mpmath and writes the cases ctest uses.
+  `test/f64/bench_f64.c` times it.
+
 ## 0.6.0 (2026-12-17)
 
 - A new module, fx (`-DGEOM_FX`, on by default), in `include/geom/fx/fx.h`: `geom_fx_sin`,

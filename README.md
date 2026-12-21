@@ -1,9 +1,10 @@
 # geom
 
 Math and collision in C99 that give the same bits on every platform. geom has vectors, 4x4
-matrices, quaternions, trigonometry and a base-2 exponential written without libm, sine, cosine
-and 2^x in 16.16 fixed point for builds with no floating point, shape tests, sphere sweeps against
-triangles, and a uniform grid over static triangles. It was written for the Sandbox framework's
+matrices, quaternions, trigonometry and a base-2 exponential written without libm, the usual
+elementary functions in double precision, sine, cosine and 2^x in 16.16 fixed point for builds
+with no floating point, shape tests, sphere sweeps against triangles, and a uniform grid over
+static triangles. It was written for the Sandbox framework's
 core (os/sandbox) and is meant for any project that needs a simulation to replay identically on
 macOS, Windows, Linux, the Wii and the web.
 
@@ -46,6 +47,7 @@ its functions.
 | `query.h` | `geom_ray_tri`, `geom_segment_tri`, `geom_ray_aabb`, `geom_segment_aabb`, `geom_closest_point_tri`, `geom_sphere_tri` |
 | `sweep.h` | `geom_sweep_sphere_tri`, `_tris` (an array), `_mesh` (vertices and indices), `_list` (strided records and an index list, such as `sbx_world_tris_in_box`'s output over `sbx_world_static`'s array), `geom_sweep_sphere_sphere` |
 | `fx/fx.h` | `geom_fx_sin`, `geom_fx_cos`, `geom_fx_sincos`, `geom_fx_exp2` in 16.16 fixed point (not included by `geom.h`) |
+| `f64/f64.h` | `geom_f64_sin`, `_cos`, `_sincos`, `_tan`, `_asin`, `_acos`, `_atan`, `_atan2`, `_exp`, `_exp2`, `_log`, `_log2`, `_pow` in double precision (not included by `geom.h`) |
 | `grid.h` | `geom_grid_refs_needed`, `geom_grid_build` into caller memory, `geom_grid_box`, `geom_grid_path` (a segment or swept sphere), `geom_grid_ray`, `geom_grid_sweep_sphere` |
 
 A sweep returns the earliest time of impact in [0, 1], the contact point, the unit normal from
@@ -117,6 +119,82 @@ coprocessor instructions and, in ARM mode, no calls at all; the 64-bit products 
 `umlal`, and the code is 640 bytes at -O2. In Thumb mode, which has no long multiply, it calls
 the compiler's integer helpers `__aeabi_lmul`, `__aeabi_llsl` and `__aeabi_llsr`, and nothing
 else.
+
+## The f64 module
+
+`include/geom/f64/f64.h` (prefix `geom_f64_`) has the elementary functions of a C library in double
+precision, with the same bits on every platform: `sin`, `cos`, `sincos`, `tan`, `asin`, `acos`,
+`atan`, `atan2`, `exp`, `exp2`, `log`, `log2` and `pow`. It's for code that computes in doubles and
+has to agree across platforms, such as an evaluator for user-written expressions.
+
+It's built by default (`GEOM_F64`, ON), for the reasons fx is: it isn't tied to one engine or
+player, there are no platform differences to opt into, and a program that doesn't call it doesn't
+link it. It's bigger than fx, with 5.5 KB of tables and about 12.5 KB of code on arm64. With
+`-DGEOM_F64=OFF` the library's objects are byte for byte the ones 0.6.0 built, apart from the
+version number in `version.c`.
+
+- Any double is a valid argument: subnormals, infinities, NaNs, and angles up to the largest
+  double, reduced with as many bits of pi as they need. Special values follow C99 Annex F, signed
+  zeros included. errno isn't touched, and the exception flags mean nothing.
+- **NaNs.** Every NaN returned is `GEOM_F64_NAN_BITS`, 0x7FF8000000000000, whatever NaN came in.
+  Processors choose the sign and payload of a NaN differently, so passing one through would break
+  the promise of equal bits.
+- **Exact results.** Whenever the exact result is a double, that's what's returned: `pow(x, y)` for
+  any such x and y (`pow(3, 33)`, `pow(2.25, 1.5)`, `pow(x, 1)`), `exp2(n)` down to 2^-1074,
+  `log2` of every power of two, `exp(0)`, `log(1)`, `cos(0)`, `acos(1)`.
+- Subnormal results are rounded once.
+
+| Function | Max error found, ulp | Before the last rounding | Not correctly rounded |
+| --- | ---: | ---: | ---: |
+| sin | 0.670 | 0.172 | 0.36% |
+| cos | 0.670 | 0.171 | 0.25% |
+| tan | 0.672 | 0.174 | 0.44% |
+| asin | 0.731 | 0.235 | 1.63% |
+| acos | 0.686 | 0.200 | 0.72% |
+| atan | 0.647 | 0.148 | 0.42% |
+| atan2 | 0.665 | 0.148 | 0.30% |
+| exp | 0.517 | 0.017 | 0.18% |
+| exp2 | 0.519 | 0.019 | 0.20% |
+| log | 0.504 | 0.004 | 0.06% |
+| log2 | 0.503 | 0.003 | 0.05% |
+| pow | 0.557 | 0.062 | 0.18% |
+
+These are the largest from 40 million inputs a function (160 million for asin and pow) against MPFR
+and 3 million against mpmath, picked in each function's hard regions as well as over its whole
+domain; the last column is from the 3 million. "Before the last rounding" is the error of the
+two-part sum each function ends with, from the MPFR run; 0.5 plus that is about as large as an
+error can get. None of this is proved. `docs/f64.md` describes the methods, the error analysis and
+the search.
+
+**How.** Tables of 128 entries or fewer and short polynomials, with double-double arithmetic where
+53 bits aren't enough: Cody and Waite's and Payne and Hanek's argument reductions, and Tang-style
+table methods for the exponentials and logarithms. pow carries ln x to about 67 bits. There's no
+fused multiply-add, and `sqrtf` is the only library call.
+
+**Speed.** `build/test/bench_f64`, on an M1 Pro, in ns: over an array, and with each argument waiting
+for the last result. libm is macOS's.
+
+| Function | Arguments | geom | libm | geom, chained | libm, chained |
+| --- | --- | ---: | ---: | ---: | ---: |
+| sin | -0.7 to 0.7 | 7.7 | 1.8 | 31 | 16 |
+| sin | -100 to 100 | 12.3 | 4.7 | 43 | 25 |
+| sin | 1e7 to 1e9 | 29.2 | 8.3 | 71 | 31 |
+| cos | -100 to 100 | 10.6 | 4.7 | 42 | 26 |
+| sincos | -100 to 100 | 16.8 | 9.5 | 48 | 28 |
+| tan | -100 to 100 | 20.6 | 4.6 | 65 | 27 |
+| asin | -1 to 1 | 9.1 | 5.8 | 32 | 28 |
+| acos | -1 to 1 | 10.4 | 6.3 | 31 | 26 |
+| atan | -5 to 5 | 5.5 | 5.8 | 33 | 26 |
+| atan2 | -5 to 5 | 12.1 | 16.9 | 38 | 33 |
+| exp | -20 to 20 | 4.1 | 3.5 | 23 | 19 |
+| exp2 | -20 to 20 | 3.8 | 2.2 | 22 | 16 |
+| log | 0.01 to 100 | 4.9 | 2.7 | 25 | 17 |
+| log2 | 0.01 to 100 | 8.1 | 2.7 | 36 | 17 |
+| pow | 0.01 to 20 | 20.2 | 9.3 | 54 | 34 |
+
+**Checks.** `test_f64` compares 24,000 results with bits worked out by `scripts/gen_f64_vectors.py`
+from mpmath, the largest errors found among them, then the special values, the exact cases and the
+symmetries. The digest test has a section for the module.
 
 ## The gamefloat module
 
@@ -399,11 +477,17 @@ floats and 2^19 evenly spaced arguments. Inputs come from integer arithmetic onl
 random draw per statement, since C doesn't fix the order a call's arguments are evaluated in.
 NaNs are hashed as one value. The expected digests are checked into the test.
 
-With `GEOM_FX` on (the default) the last section, `fx`, hashes the fx functions
+With `GEOM_FX` on (the default) a section called `fx` hashes the fx functions
 over every angle in a turn, every exp2 input in [-18, 16) and 2^16 int32 values
 spread over the whole range. It draws nothing from the random generator, so its digest,
 `8a72371365641b2e`, is the same whichever other modules are built, and
 `scripts/gen_fx_tables.py` prints the same value from its correctly rounded references.
+
+With `GEOM_F64` on (the default) the last section, `f64`, hashes every f64 function over all pairs
+of 24 special values and about 460,000 other arguments: bit patterns spread over all doubles,
+numbers of ordinary size, and numbers close to 1, in [-1, 1) and in [-745, 745). NaNs go in as they
+are there, since the module returns only one. It draws nothing from the random generator either,
+and its digest is `bb8c4636b84d669b`.
 
 | Platform | Compiler | How it ran | Result |
 | --- | --- | --- | --- |
@@ -413,9 +497,11 @@ spread over the whole range. It draws nothing from the random generator, so its 
 | WebAssembly | Emscripten 6.0.13 | ctest under node | all match |
 | Wii (Broadway) | devkitPPC GCC | `scripts/run_wii.sh`, in headless Dolphin | all match |
 
-The fx section is new in 0.6.0 and so far has run on macOS arm64 (ctest at -O0 and -O2, with
-and without dtab and gamefloat) and Linux arm64 (`scripts/run_nova_docker.sh`, in every build
-it makes). The Wii build compiles it, but hasn't been run with it yet.
+The f64 section is new in 0.7.0, and it and the fx section have run on all of these: macOS arm64
+and Linux arm64 at -O0, -O2 or -O3, and -O3 with link-time optimization, with and without the
+other modules; WebAssembly at -O0 and -O2; Windows; and the Wii in Dolphin. They've also run as
+x86_64 on macOS under Rosetta, at -O0, at -O3, and built with `-mfma -mavx2`, where the library has no
+fused instructions in it.
 
 The Wii run was in Dolphin only. Dolphin emulates Broadway's FPU closely, but a run on a real
 Wii would settle it.
@@ -431,7 +517,7 @@ cmake --build build
 cd build && ctest --output-on-failure
 ```
 
-`-DGEOM_FX=OFF` leaves out the fx module; `-DGEOM_GAMEFLOAT=ON` and `-DGEOM_DTAB=ON` add the
+`-DGEOM_FX=OFF` and `-DGEOM_F64=OFF` leave out those modules; `-DGEOM_GAMEFLOAT=ON` and `-DGEOM_DTAB=ON` add the
 other two optional modules.
 
 Tests build by default when geom is the top-level project. In another project,
