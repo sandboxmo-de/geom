@@ -5,7 +5,8 @@
  *
  * Every function takes any double, subnormals, infinities and NaNs included, and is within 1 ulp
  * of the exact value over its whole domain; docs/f64.md has the measured maximum of each, which
- * is under 0.75. Angles are in radians.
+ * is under 0.75. exp2 is correctly rounded: it returns the double nearest to 2^x for every x.
+ * Angles are in radians.
  *
  * Special values follow C99 Annex F: sin(-0) is -0, exp(-infinity) is +0, log(+-0) is -infinity,
  * atan2(+-0, -0) is +-pi, pow(x, +-0) and pow(1, y) are 1 even when the other argument is a NaN,
@@ -44,7 +45,7 @@ extern "C" {
  * such as making something faster, and for new functions. Two programs with the same revision get
  * the same bits, so networked peers can compare it and replays can record it. It's separate from
  * geom's version, which moves for other reasons too. A plain integer, usable in #if. */
-#define GEOM_F64_REVISION 1
+#define GEOM_F64_REVISION 2
 
 double geom_f64_sin(double x);
 double geom_f64_cos(double x);
@@ -61,6 +62,7 @@ double geom_f64_atan(double x);
 double geom_f64_atan2(double y, double x);
 
 double geom_f64_exp(double x);
+/* 2^x, correctly rounded. */
 double geom_f64_exp2(double x);
 /* The logarithms of a negative number are NaN. */
 double geom_f64_log(double x);

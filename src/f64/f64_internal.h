@@ -98,17 +98,46 @@ static inline F64dd f64_mul(double a, double b) {
   return r;
 }
 
-/* The last step of every function: h + l rounded to a double. scripts/f64_search.c builds the
- * sources with GEOM_F64_PROBE to see the two parts before they're rounded. */
+/* scripts/f64_search.c builds the sources with GEOM_F64_PROBE to see the two parts of a result
+ * before they're rounded, and how often exp2 needs its second step. */
 #ifdef GEOM_F64_PROBE
 extern F64dd geom_f64_probe;
-static inline double f64_round(double h, double l) {
+extern int geom_f64_second_steps;
+static inline void f64_probe(double h, double l) {
   geom_f64_probe.h = h;
   geom_f64_probe.l = l;
-  return h + l;
 }
 #else
-static inline double f64_round(double h, double l) { return h + l; }
+static inline void f64_probe(double h, double l) { (void)h, (void)l; }
+#endif
+
+/* The last step of the functions: h + l rounded to a double. */
+static inline double f64_round(double h, double l) {
+  f64_probe(h, l);
+  return h + l;
+}
+
+/* The high 64 bits of a * b. 64-bit ARM and x86 have an instruction for it, which GCC and Clang use
+ * for their 128-bit integers. GEOM_F64_PORTABLE_MUL turns that off, to test the other way there. */
+#if defined(__SIZEOF_INT128__) && (defined(__aarch64__) || defined(__x86_64__)) && !defined(GEOM_F64_PORTABLE_MUL)
+__extension__ typedef unsigned __int128 F64u128;
+static inline uint64_t f64_mul_high(uint64_t a, uint64_t b) { return (uint64_t)(((F64u128)a * b) >> 64); }
+#else
+static inline uint64_t f64_mul_high(uint64_t a, uint64_t b) {
+  uint64_t al = (uint32_t)a, ah = a >> 32, bl = (uint32_t)b, bh = b >> 32;
+  uint64_t ll = al * bl, lh = al * bh, hl = ah * bl, hh = ah * bh;
+  uint64_t mid = (ll >> 32) + (uint32_t)lh + (uint32_t)hl;
+  return hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
+}
+#endif
+
+/* Keeps a rarely taken path out of the function that calls it. */
+#if defined(__GNUC__) || defined(__clang__)
+#define F64_NOINLINE __attribute__((noinline))
+#elif defined(_MSC_VER)
+#define F64_NOINLINE __declspec(noinline)
+#else
+#define F64_NOINLINE
 #endif
 
 #endif

@@ -77,6 +77,10 @@ if(GEOM_F64)
   add_executable(bench_f64 f64/bench_f64.c)
   target_link_libraries(bench_f64 PRIVATE geom)
   set_target_properties(bench_f64 PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
+  # f64 against the dtab tables, which are correctly rounded
+  if(GEOM_DTAB)
+    geom_test(test_f64_dtab f64/test_f64_dtab.c)
+  endif()
 endif()
 
 # The grid timing; built with the tests but not one of them. Run it by hand.

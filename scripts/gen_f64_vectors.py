@@ -13,8 +13,10 @@ still a tie then is an exact one.
 The run has two parts. The first takes --count inputs for each function (3 million by default),
 random ones over all doubles and over the function's ordinary range and targeted ones in its hard
 regions, plus, for sin, cos and tan, the double nearest a multiple of pi/2 for every exponent,
-found with continued fractions. It fails if a result is off by 0.75 ulp or more, or if one that's
-exactly a double isn't exact, and it prints the largest error of each function.
+found with continued fractions, and for exp2 200,000 arguments with results close to halfway
+between two doubles. It fails if a result is off by 0.75 ulp or more, if one of exp2's isn't
+correctly rounded, or if one that's exactly a double isn't exact, and it prints the largest error
+of each function.
 
 The second writes test/f64/f64_expected.h: about 2,000 inputs a function, namely the ones with the
 largest errors from the first part and from the --found files (output of scripts/f64_search.c),
@@ -321,6 +323,44 @@ def pick(r, f):
     return x, target / math.log(x)
 
 
+# exp2 is correctly rounded, and these are close to halfway between two doubles: the arguments
+# Lefevre and Muller's Table 6 lists as the worst of all, and some that a result good to only
+# 0.02 ulp gets wrong
+EXP2_HARD = [float.fromhex(v) for v in """
+-0x1.2863abaeaf7b2p-15 -0x1.416f6c6445acfp-20 -0x1.055601c8ab3f1p-32 -0x1.185b8db6d581dp-33
+0x1.bfbbde44edfc5p-25 0x1.e4596526bf94dp-10
+0x1.d555555555555p-1 0x1.2aaaaaaaaaaabp-7 -0x1.02aaaaaaaaaabp-3 -0x1.36eeb5a8p+0
+0x1.e7d5555555555p+2 0x1.a7d5555555555p+2 0x1.67d5555555555p+2 0x1.27d5555555555p+2
+-0x1.182aaaaaaaaabp+2 -0x1.582aaaaaaaaabp+2 -0x1.982aaaaaaaaabp+2 -0x1.d82aaaaaaaaabp+2
+-0x1.60aaab5bp+4 -0x1.08aaab2fp+5 -0x1.1aaaab38p+5 -0x1.b555563p+5 -0x1.dcaaab99p+5
+-0x1.18aaab37p+6 -0x1.1caaab39p+6 -0x1.1e2aab39cp+6 -0x1.02cccd0d8p+5 -0x1.07333375p+5
+-0x1.f9999a18p+5 -0x1.51cccd214p+6 -0x1.3888888888889p+2 -0x1.7888888888889p+2
+-0x1.b888888888889p+2 -0x1.f888888888889p+2 -0x1.1c44444444444p+3 -0x1.3c44444444444p+3
+-0x1.5c44444444444p+3 -0x1.7c44444444444p+3 -0x1.9c44444444444p+3 -0x1.bc44444444444p+3
+-0x1.dc44444444444p+3 -0x1.fc44444444444p+3 -0x1.0e22222222222p+4
+""".split()]
+
+
+def exp2_halfways(r, count):
+    """Arguments whose 2^x is close to halfway between two doubles: log2 of a random halfway point
+    of any size, rounded to a double. A third have subnormal results."""
+    mp = mpmath.mp.clone()
+    mp.prec = 200
+    out = []
+    while len(out) < count:
+        i = r.getrandbits(r.randint(1, 51)) + mp.mpf(0.5)
+        k = r.randrange(3)
+        if k == 0:
+            x = float(mp.log(i, 2) - 1074)
+        elif k == 1:
+            x = float(mp.log(1 + i * mp.mpf(2) ** -52, 2)) + r.choice((0, 0, r.randint(-1021, 1022)))
+        else:
+            x = float(mp.log(1 - i * mp.mpf(2) ** -53, 2))
+        if x != int(x):
+            out.append((x, 0.0))
+    return out
+
+
 EXACT = {
     "exp": [(0.0, 0.0), (-0.0, 0.0)],
     "exp2": [(float(n), 0.0) for n in list(range(-1075, -1060)) + list(range(-1024, -1018)) + list(range(-12, 13)) + [1022, 1023]],
@@ -364,6 +404,8 @@ def check_block(job):
         else:
             err = ulp_error(g, ulp, v)
         off += g != ref
+        if f == "exp2" and g != ref:
+            raise RuntimeError("exp2(%r) isn't correctly rounded" % x)
         if err >= LIMIT:
             raise RuntimeError("%s(%r, %r) is off by %.4f ulp" % (f, x, y, err))
         # a result that's exactly a double has to come out exact
@@ -427,12 +469,15 @@ def main():
                     if a and a[0] == "v":
                         found[a[1]].append((from_bits(int(a[2], 16)), from_bits(int(a[3], 16))))
         near = near_quadrants()
+        halfways = exp2_halfways(random.Random("halfway"), 200000)
         jobs = []
         block = 20000
         for f in FUNCS:
             fixed = EXACT.get(f, []) + found[f]
             if f in ("sin", "cos", "tan"):
                 fixed = fixed + near
+            if f == "exp2":
+                fixed = fixed + [(x, 0.0) for x in EXP2_HARD] + halfways
             jobs.append((path, f, fixed, 0, 0, 1600))
             for i in range(max(1, args.count // block)):
                 jobs.append((path, f, None, "%s %d" % (f, i), min(block, args.count), 400))
@@ -457,6 +502,11 @@ def main():
             chosen = list(EXACT.get(f, []))
             if f in ("sin", "cos", "tan"):
                 chosen += near[::16]
+            if f == "exp2":
+                # the hard ones, and half of the rest with subnormal results, which the list of
+                # the worst wouldn't have many of
+                chosen += [(x, 0.0) for x in EXP2_HARD]
+                chosen += [c for c in halfways if c[0] < -1022.0][:600] + halfways[:300]
             chosen += [(x, y) for _, x, y in worst]
             seen, unique = set(), []
             for c in chosen:

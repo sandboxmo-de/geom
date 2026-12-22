@@ -325,6 +325,150 @@ def atan_tables():
 
 # ---- exp, exp2, log, log2, pow ----
 
+class Bound:
+    """A computed double: the largest size its exact counterpart can have, and the largest
+    difference from it. Each operation adds the operands' errors and half an ulp of the largest
+    result, which is what one rounding to nearest can add."""
+
+    def __init__(self, size, err=Fr(0)):
+        self.size, self.err = Fr(size), Fr(err)
+
+    @staticmethod
+    def rounded(size, err):
+        top = size + err
+        e = top.numerator.bit_length() - top.denominator.bit_length() + 1
+        while Fr(2) ** e > top:
+            e -= 1
+        # top is in [2^e, 2^(e+1)); a rounded result may reach the next power of two, whose own
+        # half ulp isn't needed, since rounding up to it moves by at most half the smaller ulp
+        return Bound(size, err + Fr(2) ** (e - 53))
+
+    def __add__(self, o):
+        return Bound.rounded(self.size + o.size, self.err + o.err)
+
+    def __mul__(self, o):
+        return Bound.rounded(self.size * o.size, self.size * o.err + o.size * self.err + self.err * o.err)
+
+
+EXP2_BYTES = 2 * 8 * 16 + 7 * 16 + 7 * 8
+
+
+def exp2_fast_bound(ex):
+    """The most src/f64/f64_exp.c's table value plus correction can differ from 2^(j/64) 2^t, for
+    |t| <= 1/128. ex are the coefficients EX_0 to EX_4. The exact counterparts are those of the
+    polynomial at the exact r = t ln 2; what the polynomial itself misses is added at the end,
+    term by term."""
+    t = Bound(Fr(1, 128))
+    ln2 = Bound(LN2, abs(Fr(dbl(LN2)) - LN2))
+    r = t * ln2
+    z = r * r
+    c = [Bound(v) for v in ex]
+    p = r + z * ((c[0] + r * c[1]) + z * ((c[2] + r * c[3]) + z * c[4]))
+    rmax = LN2 / 128
+    miss = sum(abs(Fr(1, fact(i + 2)) - v) * rmax ** (i + 2) for i, v in enumerate(ex))
+    miss += rmax ** 7 / fact(7) * Fr(101, 100)
+    worst = Fr(0)
+    for j in range(64):
+        hi, lo = split(exp(LN2 * j / 64), low_bits=24)
+        short = abs(exp(LN2 * j / 64) - hi - lo)
+        s = Bound(abs(lo)) + Bound(hi) * p
+        worst = max(worst, s.err + hi * miss + short * exp(rmax) + abs(lo) * (exp(rmax) - 1))
+    # products of tiny r can underflow, which adds less than this
+    return worst + Fr(1, 2 ** 1000)
+
+
+def exp2_second_run(k_f, tables):
+    """exp2_second's arithmetic on f in Q128, in Python integers: 2^f in Q124"""
+    eighth, sixtyfourth, ln2, high, low = tables
+    m64 = (1 << 64) - 1
+
+    def mul(a, b):
+        ah, al, bh, bl = a >> 64, a & m64, b >> 64, b & m64
+        return ah * bh + ((ah * bl) >> 64) + ((al * bh) >> 64)
+
+    ab = mul(eighth[k_f >> 125], sixtyfourth[(k_f >> 122) & 7])
+    y = mul((k_f << 6) & ((1 << 128) - 1), ln2)
+    t = high[0]
+    for c in high[1:]:
+        t = c + (((t * (y >> 64)) >> 64) >> 6)
+    a = t << 48
+    for c in low:
+        a = c + (mul(a, y) >> 6)
+    a = (1 << 126) + (mul(a, y) >> 6)
+    assert a < 1 << 128 and ab < 1 << 128
+    return mul(a, ab)
+
+
+def exp2_constants(tmax):
+    """The bound for exp2's rounding test and the integers of its second step."""
+    assert tmax == Fr(1, 128)
+    ex = [Fr(dbl(v)) for v in economize([Fr(1, fact(k + 2)) for k in range(20)], -(LN2 / 128 + Fr(1, 2 ** 20)),
+                                        LN2 / 128 + Fr(1, 2 ** 20), 5)]
+    bound = exp2_fast_bound(ex)
+    err = Fr(17, 16) * Fr(1, 2 ** 58) * Fr(5, 4)
+    print("  exp2: first step off by 2^%.3f at most, %.4f of the unit 2^-52; EXP2_ERR is %.4f of it" % (
+        log2_abs(bound), float(bound * 2 ** 52), float(err * 2 ** 52)))
+    # The test computes s.l +- EXP2_ERR, with one rounding of a number below 2^-51
+    assert bound + Fr(1, 2 ** 105) < err
+
+    q = lambda v, n: int(v * 2 ** n)  # truncated
+    eighth = [q(exp(LN2 * i / 8), 127) for i in range(8)]
+    sixtyfourth = [q(exp(LN2 * i / 64), 127) for i in range(8)]
+    ln2 = q(LN2, 128)
+    high = [q(Fr(1, fact(n)), 78) for n in range(14, 7, -1)]
+    low = [q(Fr(1, fact(n)), 126) for n in range(7, 0, -1)]
+    tables = (eighth, sixtyfourth, ln2, high, low)
+
+    # How far below the exact value each number of the second step can be. Everything is
+    # truncated, so nothing is ever above it. A product in 128 bits loses less than 3 units.
+    u = lambda n: Fr(1, 2 ** n)
+    ymax = LN2 / 64
+    dy = u(128) / 64 + 3 * u(134)
+    s, ds = Fr(1, fact(14)), u(78)  # the exact series goes on: see `tail`
+    dy64 = dy + u(70)               # y cut to its high 64 bits
+    for n in range(13, 7, -1):
+        ds = u(78) + ds * ymax + s * dy64 + u(84) + u(78)
+        s = Fr(1, fact(n)) + s * ymax
+    for n in range(7, 0, -1):
+        ds = u(126) + ds * ymax + s * dy + 3 * u(132) + u(126)
+        s = Fr(1, fact(n)) + s * ymax
+    tail = ymax ** 15 / fact(15) * Fr(101, 100)
+    de = ds * ymax + s * dy + 3 * u(132) + u(126) + tail
+    dab = 2 * u(127) * 2 + 3 * u(126)
+    total = 2 * de + exp(ymax) * dab + 3 * u(124)
+    print("  exp2: second step low by less than 2^%.2f; 2^-113 is enough" % log2_abs(total))
+    assert total < u(120)
+
+    import random
+    rng = random.Random(1)
+    worst = Fr(0)
+    for i in range(400):
+        f = [1 << 73, (1 << 128) - (1 << 73), (1 << 122) - 1, (1 << 128) - 1][i] if i < 4 else rng.getrandbits(128)
+        d = exp(LN2 * Fr(f, 1 << 128)) - Fr(exp2_second_run(f, tables), 1 << 124)
+        assert 0 <= d < total
+        worst = max(worst, d)
+    print("  exp2: largest seen in 400 runs of a copy of its arithmetic 2^%.2f" % log2_abs(worst))
+
+    # The first step returns 1 by itself for |x| <= 2^-54, so the second can take that as given:
+    # it only runs when s.l is within EXP2_ERR of a halfway point, and the ones next to 1 are
+    # 2^-54 below it and 2^-53 above.
+    assert Fr(1, 2 ** 54) * LN2 + 2 * err < Fr(1, 2 ** 54)
+
+    pair = lambda v: "0x%016Xull, 0x%016Xull" % (v >> 64, v & ((1 << 64) - 1))
+    out = ["/* exp2: the most its first step can be off, for its rounding test */",
+           "#define EXP2_ERR %s" % lit(err),
+           "/* exp2's second step, 128-bit integers as high and low halves: 2^(i/8) and 2^(i/64) in Q127, ln 2",
+           " * in Q128, 1/n! for n = 14 to 8 in Q78 (64 bits) and for n = 7 to 1 in Q126 */",
+           "static const uint64_t exp2_eighth[8][2] = {"]
+    out += rows(["{%s}" % pair(v) for v in eighth], 2) + ["};", "static const uint64_t exp2_64th[8][2] = {"]
+    out += rows(["{%s}" % pair(v) for v in sixtyfourth], 2)
+    out += ["};", "#define LN2_Q128_H 0x%016Xull" % (ln2 >> 64), "#define LN2_Q128_L 0x%016Xull" % (ln2 & ((1 << 64) - 1)),
+            "static const uint64_t exp2_high[7] = {"]
+    out += rows(["0x%016Xull" % v for v in high], 4) + ["};", "static const uint64_t exp2_low[7][2] = {"]
+    out += rows(["{%s}" % pair(v) for v in low], 2) + ["};"]
+    return out
+
+
 def exp_tables():
     print("exp, exp2, log, log2, pow")
     out = [HEAD]
@@ -351,6 +495,8 @@ def exp_tables():
     rmax = step / 2 + Fr(1, 2 ** 20)
     out.append("/* e^r = 1 + r + r^2 (EX_0 + EX_1 r + ...), |r| < 0.00542 */")
     out += fit("EX", et, -rmax, rmax, 5, lambda r: r * r, "of e^r")
+
+    out += exp2_constants(step / 2 / LN2)
 
     # log: x = 2^k m, m in [1, 2) or halved from LOG_HALVE up, r = m c - 1
     unit = Fr(1, 2 ** 42)
@@ -397,7 +543,7 @@ def exp_tables():
     out += fit("LG", lt, -bound, bound, 6, lambda r: r * r, "of ln(1+r)")
     out.append("/* the same with more terms, for pow */")
     out += fit("LP", lt, -bound, bound, 7, lambda r: r * r, "of ln(1+r)")
-    size = 64 * 12 + 128 * 20
+    size = 64 * 12 + 128 * 20 + EXP2_BYTES
     print("  tables: %d bytes" % size)
     return out, size
 

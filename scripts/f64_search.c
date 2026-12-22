@@ -12,6 +12,10 @@
  * from its whole domain (see the pick_ functions), and then half of the run samples more densely
  * around the places where the first half found the largest pre-rounding errors.
  *
+ * exp2 is correctly rounded, so "not correctly rounded" has to be 0 for it. FUNCTION exp2half tests
+ * it on arguments picked so the result is close to halfway between two doubles. Either way exp2's
+ * second step is also called by itself on every input, not only where the first step needs it.
+ *
  * It prints the largest of both errors and the KEEP inputs with the largest result errors, as
  * lines "v FUNCTION X Y" in hexadecimal bits. */
 #include <mpfr.h>
@@ -25,6 +29,7 @@
 #include "f64_exp.c"
 
 F64dd geom_f64_probe;
+int geom_f64_second_steps;
 
 static uint64_t state;
 static uint64_t rnd(void) {
@@ -50,8 +55,8 @@ static double near_ulps(double v, int spread) {
 
 static mpfr_t MX, MY, MR, MT, MPI2;
 
-enum { SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, EXP, EXP2, LOG, LOG2, POW, COUNT };
-static const char* const names[COUNT] = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "exp2", "log", "log2", "pow"};
+enum { SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, EXP, EXP2, LOG, LOG2, POW, HALF, COUNT };
+static const char* const names[COUNT] = {"sin", "cos", "tan", "asin", "acos", "atan", "atan2", "exp", "exp2", "log", "log2", "pow", "exp2half"};
 
 static double eval(int f, double x, double y) {
   switch (f) {
@@ -63,7 +68,7 @@ static double eval(int f, double x, double y) {
     case ATAN: return geom_f64_atan(x);
     case ATAN2: return geom_f64_atan2(x, y); /* x is the first argument */
     case EXP: return geom_f64_exp(x);
-    case EXP2: return geom_f64_exp2(x);
+    case EXP2: case HALF: return geom_f64_exp2(x);
     case LOG: return geom_f64_log(x);
     case LOG2: return geom_f64_log2(x);
     default: return geom_f64_pow(x, y);
@@ -81,7 +86,7 @@ static void exact(int f, double x, double y) {
     case ATAN: mpfr_atan(MR, MX, MPFR_RNDN); break;
     case ATAN2: mpfr_set_d(MY, y, MPFR_RNDN); mpfr_atan2(MR, MX, MY, MPFR_RNDN); break;
     case EXP: mpfr_exp(MR, MX, MPFR_RNDN); break;
-    case EXP2: mpfr_exp2(MR, MX, MPFR_RNDN); break;
+    case EXP2: case HALF: mpfr_exp2(MR, MX, MPFR_RNDN); break;
     case LOG: mpfr_log(MR, MX, MPFR_RNDN); break;
     case LOG2: mpfr_log2(MR, MX, MPFR_RNDN); break;
     default: mpfr_set_d(MY, y, MPFR_RNDN); mpfr_pow(MR, MX, MY, MPFR_RNDN); break;
@@ -143,9 +148,42 @@ static double pick_log(void) {
   }
 }
 
+/* An argument of exp2 whose result is as close to halfway between two doubles as a random one of
+ * its size gets: log2 of a halfway point, rounded to a double. Near 0 arguments are dense enough
+ * to come very close. */
+static double near_halfway(void) {
+  long k = 0;
+  if (rnd() % 4 == 0) {
+    /* a subnormal result, of 0 to 52 bits and a half */
+    mpfr_set_d(MT, ldexp((double)(rnd() >> (11 + rnd() % 53)), -1), MPFR_RNDN);
+    mpfr_mul_2ui(MT, MT, 1, MPFR_RNDN);
+    mpfr_rint(MT, MT, MPFR_RNDZ);
+    mpfr_add_d(MT, MT, 0.5, MPFR_RNDN);
+    k = -1074;
+  } else {
+    /* 1 + (i + 1/2) 2^-52, or 1 - (i + 1/2) 2^-53, with i of any size up to 51 bits, and sometimes
+     * in another binade */
+    double i = (double)(rnd() >> (13 + rnd() % 51));
+    int below = (int)(rnd() & 1);
+    mpfr_set_d(MT, i, MPFR_RNDN);
+    mpfr_add_d(MT, MT, 0.5, MPFR_RNDN);
+    mpfr_div_2ui(MT, MT, below ? 53 : 52, MPFR_RNDN);
+    if (below) mpfr_neg(MT, MT, MPFR_RNDN);
+    mpfr_add_d(MT, MT, 1.0, MPFR_RNDN);
+    if (rnd() % 4 == 0) k = (long)(rnd() % 2045) - 1021;
+  }
+  mpfr_set_prec(MX, 200);
+  mpfr_log2(MX, MT, MPFR_RNDN);
+  mpfr_add_si(MX, MX, k, MPFR_RNDN);
+  double x = mpfr_get_d(MX, MPFR_RNDN);
+  mpfr_set_prec(MX, 53);
+  return x != 0.0 && rnd() % 4 == 0 ? near_ulps(x, 1) : x;
+}
+
 static void pick(int f, double* x, double* y) {
   *y = 0;
   switch (f) {
+    case HALF: *x = near_halfway(); return;
     case SIN: case COS: case TAN: *x = pick_trig(); break;
     case ASIN: case ACOS: *x = pick_unit(); break;
     case ATAN: *x = pick_atan(); break;
@@ -245,6 +283,16 @@ static void try_one(int f, double x, double y) {
   }
   used++;
   if (got != ref) wrong++;
+  if ((f == EXP2 || f == HALF) && x != floor(x) && fabs(x) > 0x1p-55) {
+    /* the second step by itself, which has to get every one of these right */
+    int n = geom_f64_second_steps;
+    double second = exp2_second(x);
+    geom_f64_second_steps = n;
+    if (second != ref) {
+      printf("BAD second step, exp2 %a -> %a, not %a\n", x, second, ref);
+      exit(1);
+    }
+  }
   int e = (int)mpfr_get_exp(MR) - 53; /* exp gives [1/2, 1), so the ulp is 2^(exp - 53) */
   if (e < -1074) e = -1074;
   mpfr_sub_d(MT, MR, got - got == 0.0 ? got : copysign(DBL_MAX, got), MPFR_RNDN);
@@ -255,7 +303,11 @@ static void try_one(int f, double x, double y) {
     /* the parts are the result but for a sign and a power of two */
     mpfr_set_d(MT, parts.h, MPFR_RNDN);
     mpfr_add_d(MT, MT, parts.l, MPFR_RNDN);
-    mpfr_mul_2si(MT, MT, ilogb(got) - ilogb(parts.h + parts.l), MPFR_RNDN);
+    int n = ilogb(got) - ilogb(parts.h + parts.l);
+    double ratio = fabs(ldexp(parts.h + parts.l, n) / got);
+    if (ratio > 1.4) n--; /* the two are on different sides of a power of two */
+    if (ratio < 0.7) n++;
+    mpfr_mul_2si(MT, MT, n, MPFR_RNDN);
     if ((got < 0.0) != (parts.h + parts.l < 0.0)) mpfr_neg(MT, MT, MPFR_RNDN);
     mpfr_sub(MT, MT, MR, MPFR_RNDN);
     mpfr_div_2si(MT, MT, e, MPFR_RNDN);
@@ -271,6 +323,7 @@ int main(int argc, char** argv) {
   long long n = atoll(argv[2]);
   state = strtoull(argv[3], NULL, 0) * 1000003u + (uint64_t)f;
   if (argc > 4) nkeep = atoi(argv[4]);
+  if (nkeep < 1) nkeep = 1;
   worst = calloc((size_t)nkeep, sizeof *worst);
   mpfr_init2(MX, 53), mpfr_init2(MY, 53), mpfr_init2(MR, 160), mpfr_init2(MT, 1300), mpfr_init2(MPI2, 1300);
   mpfr_const_pi(MPI2, MPFR_RNDN);
@@ -283,6 +336,11 @@ int main(int argc, char** argv) {
   }
   for (long long i = 0; i < n / 2; i++) {
     Found c = pre[rnd() % SPOTS];
+    if (f == HALF) { /* being near a halfway point is all these are for */
+      pick(f, &x, &y);
+      try_one(f, x, y);
+      continue;
+    }
     if (c.err == 0.0) continue;
     x = c.x * (1.0 + sgn(expo(-52, -14)));
     y = c.y * (rnd() & 1 ? 1.0 : 1.0 + sgn(expo(-52, -14)));
@@ -291,7 +349,8 @@ int main(int argc, char** argv) {
   Found* w = &worst[nkeep - 1];
   printf("%-5s %lld inputs, %lld special, %lld not correctly rounded; max error %.4f ulp at %a %a; before rounding %.4f at %a %a\n",
          names[f], used, special, wrong, w->err, w->x, w->y, pre[SPOTS - 1].err, pre[SPOTS - 1].x, pre[SPOTS - 1].y);
+  if (f == EXP2 || f == HALF) printf("%-5s second step %d times\n", names[f], geom_f64_second_steps);
   for (int i = nkeep - 1; i >= 0 && worst[i].err > 0; i--)
-    printf("v %s %016llx %016llx\n", names[f], (unsigned long long)f64_bits(worst[i].x), (unsigned long long)f64_bits(worst[i].y));
+    printf("v %s %016llx %016llx\n", names[f == HALF ? EXP2 : f], (unsigned long long)f64_bits(worst[i].x), (unsigned long long)f64_bits(worst[i].y));
   return 0;
 }

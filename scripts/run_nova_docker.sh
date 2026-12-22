@@ -77,6 +77,7 @@ docker run --rm --platform linux/arm64 --network none \
         (cd $b && ctest --output-on-failure | tail -3)
         $b/test/test_determinism | grep -E "dtab|determinism"
         $b/test/test_dtab -v
+        $b/test/test_f64_dtab
       done
     done
     if command -v python3 >/dev/null; then

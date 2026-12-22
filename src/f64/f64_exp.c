@@ -6,6 +6,10 @@
  *
  * exp: x = (64 k + j) ln2/64 + r with |r| < 0.0055, and e^x = 2^k 2^(j/64) e^r.
  *
+ * exp2: the same with x = (64 k + j)/64 + t and r = t ln 2, and correctly rounded: when the result
+ * is too close to halfway between two doubles for that to decide, exp2_second works it out again
+ * in 128-bit integers.
+ *
  * log: x = 2^k m, with m in about [0.7, 1.41), and a table gives c near 1/m, short enough that
  * r = m c - 1 is exact, so ln x = k ln 2 - ln c + ln(1 + r) with |r| < 1/128. In the two
  * intervals next to 1, c is 1, so r = x - 1 and nothing cancels.
@@ -30,13 +34,22 @@ static inline double scale_round(double h, double l, int k) {
   return (f64_round(w.h, w.l + s.l) - 1.0) * f64_pow2(-1022);
 }
 
-/* 2^(n/64) e^r, for |r| < 0.0055 */
+/* 2^(j/64) e^r, for |r| < 0.0055, as a table value and what to add to it */
+static inline F64dd exp_parts(int j, double r) {
+  F64dd s;
+  double z = r * r;
+  double p = r + z * ((EX_0 + r * EX_1) + z * ((EX_2 + r * EX_3) + z * EX_4));
+  s.h = exp_hi[j];
+  s.l = exp_lo[j] + exp_hi[j] * p;
+  return s;
+}
+
+/* 2^(n/64) e^r */
 static inline double exp_finish(double n, double r) {
   int kj = (int)n;
   int j = kj & 63, k = (kj - j) / 64;
-  double z = r * r;
-  double p = r + z * ((EX_0 + r * EX_1) + z * ((EX_2 + r * EX_3) + z * EX_4));
-  return scale_round(exp_hi[j], exp_lo[j] + exp_hi[j] * p, k);
+  F64dd s = exp_parts(j, r);
+  return scale_round(s.h, s.l, k);
 }
 
 /* e^(h + l), for |h| < 800 and l below about an ulp of h */
@@ -52,12 +65,129 @@ double geom_f64_exp(double x) {
   return exp_core(x, 0.0);
 }
 
+/* A 128-bit integer, for the fixed-point numbers of exp2_second. "Q126" and so on in the comments
+ * give the number of fraction bits. */
+typedef struct U128 {
+  uint64_t h, l;
+} U128;
+
+/* a * b / 2^128, too small by less than 3 */
+static inline U128 u128_mul_high(U128 a, U128 b) {
+  U128 r;
+  uint64_t m1 = f64_mul_high(a.h, b.l), m2 = f64_mul_high(a.l, b.h);
+  r.l = a.h * b.h;
+  r.h = f64_mul_high(a.h, b.h);
+  r.l += m1;
+  r.h += r.l < m1;
+  r.l += m2;
+  r.h += r.l < m2;
+  return r;
+}
+
+/* 2^x correctly rounded, for -1075 < x < 1024 that isn't an integer, with |x| > 2^-55. Integer
+ * arithmetic only.
+ *
+ * With x = k + f and 0 < f < 1, 2^f is 2^(i/8) 2^(m/64) e^y, where i and m are the first six bits of
+ * f and y is the rest of it times ln 2, below 2^-6.5. That gives 2^f to 2^-121, which
+ * scripts/gen_f64_tables.py checks, and Lefevre and Muller found that 2^-113 is enough to round it
+ * the right way for every double. The same goes for subnormal results; see docs/f64.md. */
+static F64_NOINLINE double exp2_second(double x) {
+  double ax = f64_abs(x);
+  int k = (int)ax;
+  double frac = ax - (double)k; /* exact */
+  uint64_t u = f64_bits(frac);
+  /* frac = m 2^(e - 1075), at least 2^-55 with its last bit no lower than 2^-107, so in Q128 it's
+   * m shifted left by 21 to 75 bits */
+  uint64_t m = (u & 0xFFFFFFFFFFFFFull) | 0x10000000000000ull;
+  int s = (int)(u >> 52) - 947;
+  U128 f;
+  if (s >= 64) {
+    f.h = m << (s - 64);
+    f.l = 0;
+  } else {
+    f.h = m >> (64 - s);
+    f.l = m << s;
+  }
+  if (x < 0.0) {
+    k = -k - 1;
+    f.l = ~f.l + 1u;
+    f.h = ~f.h + (f.l == 0 ? 1u : 0u);
+  }
+  U128 a, b, y;
+  int i = (int)(f.h >> 61);
+  a.h = exp2_eighth[i][0], a.l = exp2_eighth[i][1];
+  i = (int)(f.h >> 58) & 7;
+  b.h = exp2_64th[i][0], b.l = exp2_64th[i][1];
+  /* the rest of f, in Q134, times ln 2 in Q128 */
+  y.h = (f.h << 6) | (f.l >> 58);
+  y.l = f.l << 6;
+  b = u128_mul_high(a, b); /* Q126 */
+  a.h = LN2_Q128_H, a.l = LN2_Q128_L;
+  y = u128_mul_high(y, a); /* Q134 */
+  /* (e^y - 1) / y by its Taylor series: the high terms in 64 bits, Q78, then in Q126 */
+  uint64_t t = exp2_high[0];
+  for (i = 1; i < 7; i++) t = exp2_high[i] + (f64_mul_high(t, y.h) >> 6);
+  a.h = t >> 16;
+  a.l = t << 48;
+  for (i = 0; i < 7; i++) {
+    a = u128_mul_high(a, y);
+    a.l = (a.l >> 6) | (a.h << 58);
+    a.h >>= 6;
+    a.l += exp2_low[i][1];
+    a.h += exp2_low[i][0] + (a.l < exp2_low[i][1]);
+  }
+  /* e^y in Q126, then 2^f in Q124 */
+  a = u128_mul_high(a, y);
+  a.l = (a.l >> 6) | (a.h << 58);
+  a.h = (a.h >> 6) + 0x4000000000000000ull;
+  a = u128_mul_high(a, b);
+#ifdef GEOM_F64_PROBE
+  geom_f64_second_steps++;
+#endif
+  /* The result has 52 bits after the leading one, or for a subnormal as many as reach down to
+   * 2^-1074, 0 included. Adding half a unit and dropping the rest rounds it. A carry out of the
+   * top goes into the exponent field, where it belongs. */
+  int drop = k >= -1022 ? 8 : 8 - 1022 - k;
+  uint64_t r = (a.h + ((uint64_t)1 << (drop - 1))) >> drop;
+  if (k >= -1022) r += (uint64_t)(k + 1022) << 52;
+  return f64_from_bits(r);
+}
+
+/* 2^k (s.h + s.l) for k <= -1022, where the result may be subnormal: the method of scale_round
+ * with exp2's rounding test */
+static F64_NOINLINE double exp2_small(double x, F64dd s, int k) {
+  double up = f64_pow2(k + 1022);
+  double err = EXP2_ERR * up;
+  s.h *= up;
+  s.l *= up;
+  if (s.h < 1.0) {
+    F64dd w = f64_sum_ordered(1.0, s.h);
+    s.h = w.h;
+    s.l += w.l;                      /* rounded, by less than 2^-105 */
+    err += 4.930380657631324e-32;    /* 2^-104 */
+    double low = s.h + (s.l - err), high = s.h + (s.l + err);
+    return low == high ? (low - 1.0) * f64_pow2(-1022) : exp2_second(x);
+  }
+  if (s.h + (s.l - err) != s.h + (s.l + err)) return exp2_second(x);
+  return s.h * f64_pow2(-1022);
+}
+
 double geom_f64_exp2(double x) {
   if (x != x) return f64_nan();
   if (x >= 1024.0) return f64_inf();
   if (x <= -1075.0) return 0.0; /* 2^-1075 is halfway to the smallest subnormal */
   double n = f64_nearest(x * 64.0);
-  return exp_finish(n, (x - n * 0.015625) * LN2); /* the difference is exact */
+  int kj = (int)n;
+  int j = kj & 63, k = (kj - j) / 64;
+  F64dd s = exp_parts(j, (x - n * 0.015625) * LN2); /* the difference is exact */
+  f64_probe(s.h, s.l);
+  s = f64_sum_ordered(s.h, s.l);
+  if (k < -1021) return exp2_small(x, s, k);
+  /* The exact value is within EXP2_ERR of s.h + s.l. When both ends of that interval round to the
+   * same double, so does everything between them, and it's s.h. */
+  if (s.h + (s.l - EXP2_ERR) != s.h + (s.l + EXP2_ERR)) return exp2_second(x);
+  if (k > 1023) return s.h * f64_pow2(1023) * 2.0;
+  return s.h * f64_pow2(k);
 }
 
 /* x = 2^k m and the table's interval for m */

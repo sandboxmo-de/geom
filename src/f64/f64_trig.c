@@ -17,14 +17,6 @@
 #include "f64_internal.h"
 #include "f64_trig_tables.h"
 
-/* The high 64 bits of a * b. */
-static uint64_t mul_high(uint64_t a, uint64_t b) {
-  uint64_t al = (uint32_t)a, ah = a >> 32, bl = (uint32_t)b, bh = b >> 32;
-  uint64_t ll = al * bl, lh = al * bh, hl = ah * bl, hh = ah * bh;
-  uint64_t mid = (ll >> 32) + (uint32_t)lh + (uint32_t)hl;
-  return hh + (lh >> 32) + (hl >> 32) + (mid >> 32);
-}
-
 /* 64 bits of two_over_pi from bit `pos`, counting from 0 at the top of the first word */
 static uint64_t pi_window(int pos) {
   const uint32_t* w = two_over_pi + (pos >> 5);
@@ -46,9 +38,9 @@ static int reduce_large(double ax, F64dd* r) {
 
   /* s2:s1:s0 = m * (w0:w1:w2) mod 2^192, which is (ax * 2/pi mod 4) * 2^190 */
   uint64_t s0 = m * w2;
-  uint64_t lo = m * w1, c = mul_high(m, w2);
+  uint64_t lo = m * w1, c = f64_mul_high(m, w2);
   uint64_t s1 = lo + c;
-  uint64_t s2 = m * w0 + mul_high(m, w1) + (s1 < lo ? 1u : 0u);
+  uint64_t s2 = m * w0 + f64_mul_high(m, w1) + (s1 < lo ? 1u : 0u);
 
   int q = (int)(s2 >> 62);
   s2 &= 0x3FFFFFFFFFFFFFFFull;

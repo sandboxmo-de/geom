@@ -18,6 +18,7 @@ typedef struct F64Revision {
 
 static const F64Revision f64_revisions[] = {
     {1, 0xbb8c4636b84d669bull}, /* 0.7.0 */
+    {2, 0x999ef51538d5f74dull}, /* 1.0.0: exp2 correctly rounded */
 };
 
 #define F64_REVISION_COUNT ((int)(sizeof f64_revisions / sizeof f64_revisions[0]))
