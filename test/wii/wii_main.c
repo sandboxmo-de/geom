@@ -14,6 +14,8 @@
 #include <string.h>
 
 #include "../determinism.h"
+#define GEOM_WII_ROOT 1 /* checked here whether or not the library was built with it */
+#include "../root_check.h"
 
 static uint32_t read_fpscr(void) {
   double d;
@@ -35,6 +37,11 @@ int main(void) {
   u64 start = gettime();
   int rc = geom_determinism_run(1);
   u64 end = gettime();
+  u64 root = gettime();
+  unsigned long differ = root_check();
+  printf("geom wii: square roots from the estimate: %lu differ, checked in %lu ms\n", differ,
+         (unsigned long)ticks_to_millisecs(gettime() - root));
+  if (differ) rc = 1;
   printf("geom wii: finished with %d after %lu ms\n", rc, (unsigned long)ticks_to_millisecs(end - start));
   fflush(stdout);
   exit(0);

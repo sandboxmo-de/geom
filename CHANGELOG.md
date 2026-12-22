@@ -5,6 +5,17 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits, and so does removing a function. A fix that changes no result raises
 the patch number.
 
+## 2.1.1 (2026-12-22)
+
+No result changes.
+
+- `geom_mat4_mul` and `geom_mat4_mul_affine` are written out so that a compiler needn't copy or reload
+  anything. In Dolphin, which counts instructions, they take 40 to 47% less time on the Wii.
+- `geom_sinf` and `geom_cosf` work out only the polynomial they need.
+- `GEOM_WII_ROOT`, off by default: square roots on the Wii from the processor's estimate, refined to
+  `sqrtf`'s bits (`src/root.h`). The Wii test program compares it with `sqrtf` for every float in [1, 4).
+  That passes in Dolphin and hasn't been run on a console, which is why it's off.
+
 ## 2.1.0 (2026-12-21)
 
 - `GEOM_F32_REVISION` in `include/geom/geom.h`, for the float functions, and `GEOM_FX_REVISION` in

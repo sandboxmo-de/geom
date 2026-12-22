@@ -59,29 +59,30 @@ void geom_mat4_from_trs(GeomVec3 t, GeomQuat q, GeomVec3 sc, GeomMat4* out) {
   m[12] = t.x, m[13] = t.y, m[14] = t.z, m[15] = 1.0f;
 }
 
+/* a's elements are read before anything is written, and each column of b before it's written, so out may be either. */
 void geom_mat4_mul(const GeomMat4* a, const GeomMat4* b, GeomMat4* out) {
-  GeomMat4 r;
-  for (int c = 0; c < 4; c++) {
-    const float* v = &b->m[c * 4];
-    for (int i = 0; i < 4; i++) {
-      r.m[c * 4 + i] = a->m[i] * v[0] + a->m[4 + i] * v[1] + a->m[8 + i] * v[2] + a->m[12 + i] * v[3];
-    }
+  const float* m = a->m;
+  const float a0 = m[0], a1 = m[1], a2 = m[2], a3 = m[3], a4 = m[4], a5 = m[5], a6 = m[6], a7 = m[7];
+  const float a8 = m[8], a9 = m[9], a10 = m[10], a11 = m[11], a12 = m[12], a13 = m[13], a14 = m[14], a15 = m[15];
+  for (int c = 0; c < 16; c += 4) {
+    const float x = b->m[c], y = b->m[c + 1], z = b->m[c + 2], w = b->m[c + 3];
+    out->m[c] = a0 * x + a4 * y + a8 * z + a12 * w;
+    out->m[c + 1] = a1 * x + a5 * y + a9 * z + a13 * w;
+    out->m[c + 2] = a2 * x + a6 * y + a10 * z + a14 * w;
+    out->m[c + 3] = a3 * x + a7 * y + a11 * z + a15 * w;
   }
-  *out = r;
 }
 
 void geom_mat4_mul_affine(const GeomMat4* a, const GeomMat4* b, GeomMat4* out) {
-  GeomMat4 r;
-  for (int c = 0; c < 4; c++) {
-    const float* v = &b->m[c * 4];
-    for (int i = 0; i < 3; i++) {
-      r.m[c * 4 + i] = a->m[i] * v[0] + a->m[4 + i] * v[1] + a->m[8 + i] * v[2];
-    }
-    r.m[c * 4 + 3] = 0.0f;
+  const float* m = a->m;
+  const float a0 = m[0], a1 = m[1], a2 = m[2], a4 = m[4], a5 = m[5], a6 = m[6];
+  const float a8 = m[8], a9 = m[9], a10 = m[10], a12 = m[12], a13 = m[13], a14 = m[14];
+  for (int c = 0; c < 16; c += 4) {
+    const float x = b->m[c], y = b->m[c + 1], z = b->m[c + 2];
+    float p = a0 * x + a4 * y + a8 * z, q = a1 * x + a5 * y + a9 * z, r = a2 * x + a6 * y + a10 * z;
+    if (c == 12) p += a12, q += a13, r += a14;
+    out->m[c] = p, out->m[c + 1] = q, out->m[c + 2] = r, out->m[c + 3] = c == 12 ? 1.0f : 0.0f;
   }
-  for (int i = 0; i < 3; i++) r.m[12 + i] += a->m[12 + i];
-  r.m[15] = 1.0f;
-  *out = r;
 }
 
 void geom_mat4_transpose(const GeomMat4* a, GeomMat4* out) {

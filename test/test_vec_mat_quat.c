@@ -1,5 +1,6 @@
 /* Vectors, matrices and quaternions. */
 #include "check.h"
+#include <string.h>
 
 static void mat_near(const GeomMat4* a, const GeomMat4* b, float eps) {
   for (int i = 0; i < 16; i++) CHECK_NEAR(a->m[i], b->m[i], eps);
@@ -183,7 +184,39 @@ static void test_quat(void) {
   CHECK(geom_quat_normalize(geom_quat(NAN, 0, 0, 0)).w == 1.0f);
 }
 
+/* The products against the plain triple loop, to the bit, also when the output is an input. */
+static void test_products(void) {
+  uint32_t seed = 9;
+  for (int t = 0; t < 2000; t++) {
+    GeomMat4 a, b, full, affine, got;
+    for (int i = 0; i < 16; i++) {
+      a.m[i] = (float)(int32_t)(seed = seed * 1664525u + 1013904223u) * (t & 1 ? 1e-9f : 3e-30f);
+      b.m[i] = (float)(int32_t)(seed = seed * 1664525u + 1013904223u) * 1e-9f;
+    }
+    for (int c = 0; c < 4; c++)
+      for (int i = 0; i < 4; i++) {
+        const float* v = &b.m[4 * c];
+        full.m[4 * c + i] = a.m[i] * v[0] + a.m[4 + i] * v[1] + a.m[8 + i] * v[2] + a.m[12 + i] * v[3];
+        affine.m[4 * c + i] = i == 3 ? (c == 3 ? 1.0f : 0.0f) : a.m[i] * v[0] + a.m[4 + i] * v[1] + a.m[8 + i] * v[2];
+        if (c == 3 && i < 3) affine.m[12 + i] += a.m[12 + i];
+      }
+    geom_mat4_mul(&a, &b, &got);
+    CHECK(!memcmp(&got, &full, sizeof got));
+    got = a, geom_mat4_mul(&got, &b, &got);
+    CHECK(!memcmp(&got, &full, sizeof got));
+    got = b, geom_mat4_mul(&a, &got, &got);
+    CHECK(!memcmp(&got, &full, sizeof got));
+    geom_mat4_mul_affine(&a, &b, &got);
+    CHECK(!memcmp(&got, &affine, sizeof got));
+    got = a, geom_mat4_mul_affine(&got, &b, &got);
+    CHECK(!memcmp(&got, &affine, sizeof got));
+    got = b, geom_mat4_mul_affine(&a, &got, &got);
+    CHECK(!memcmp(&got, &affine, sizeof got));
+  }
+}
+
 int main(void) {
+  test_products();
   test_vec();
   test_mat4();
   test_quat();
