@@ -5,6 +5,28 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits, and so does removing a function. A fix that changes no result raises
 the patch number.
 
+## 3.0.0 (unreleased)
+
+geom is split into three libraries. No function returns anything different, and `GEOM_F32_REVISION`
+is still 1.
+
+- The math functions moved to a new library, samebits: `geom_sinf` and the other float functions,
+  the fx module and the f64 module. They're now `sb_sinf`, `sb_fx_sin`, `sb_f64_sin` and so on, in
+  `samebits/samebits.h`, `samebits/fx.h` and `samebits/f64.h`. `GEOM_F64_REVISION` is
+  `SB_F64_REVISION`, still 2, and `GEOM_FX_REVISION` is `SB_FX_REVISION`, still 1.
+- The gamefloat module moved to a new library, goalmath, where `geom_gf_v_dot` is `gm_v_dot` and
+  `GeomGfVec4` is `GmVec4`.
+- What's left in geom is types, vec, mat4, quat, shapes, query, sweep and grid. It links samebits,
+  which it looks for beside its own folder or in `SAMEBITS_DIR`, and uses an existing `samebits`
+  target when the project has one. `geom/geom.h` doesn't include samebits's headers.
+- The options `GEOM_FX`, `GEOM_F64` and `GEOM_GAMEFLOAT` are gone, with the macros of the same names.
+- `GEOM_F32_REVISION` covers only the functions that are still here; samebits has
+  `SB_F32_REVISION` for the float functions that moved. The digests for each part are 2.1.0's.
+- `docs/migrating-3.md` lists every old name with the new one, and `scripts/migrate3.py` renames
+  them in a folder of C and C++ files.
+- `scripts/run_wii.sh` only builds when `WII_RUN` isn't set, and takes its alignment scan from
+  `WII_ALIGN_SCAN`.
+
 ## 2.1.0 (2026-12-21)
 
 - `GEOM_F32_REVISION` in `include/geom/geom.h`, for the float functions, and `GEOM_FX_REVISION` in
@@ -88,7 +110,7 @@ the patch number.
   `GEOM_DTAB_TABLE_CUT_120_EXT` and `GEOM_DTAB_TABLE_ALL`, and the extended domain macros.
 - With the extended tables built, the digest test has an eighth section over them. The other
   seven digests are unchanged.
-- The generator's re-checks follow the answers in section 10.5 of libtabby's player spec: the
+- The generator's re-checks follow the answers in section 10.5 of the module player's spec: the
   pitch envelope over every int32 period, the cutoff on the stored filter values, and the ln
   check on the gain. They all pass on macOS arm64 and on Linux arm64 (glibc 2.41).
 
@@ -96,7 +118,7 @@ the patch number.
 
 - An optional module, dtab (`-DGEOM_DTAB=ON`, off by default), in `include/geom/dtab/`:
   double-precision ln, sin and powers of two over ten small integer domains, read from tables
-  of correctly rounded values, for libtabby's module player. `scripts/gen_dtab_tables.py`
+  of correctly rounded values, for a module player. `scripts/gen_dtab_tables.py`
   generates the tables in integer arithmetic, pins each by sha256, and checks the pins and the
   player's use of each value against the host libm. About 24 KB of tables.
 - `-DGEOM_DTAB_LIBM=ON` makes the dtab functions call the C library's `log`, `sin` and `pow`
