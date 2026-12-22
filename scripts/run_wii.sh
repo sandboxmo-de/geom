@@ -40,4 +40,4 @@ DOL="$dol" "$here/scripts/wii_card.sh" "$card" > /dev/null
 python3 -I "$WII_RUN" --card "$card" --out "$out" --dol "$card/apps/geomgrid/boot.dol" --timeout "$timeout" --video Null \
   > "$out.log" 2>&1 || true
 grep -E "geom (digest|determinism|wii)|bench_grid" "$out/osreport.txt" || { echo "no output; see $out"; exit 1; }
-[ -f "$card/apps/geomgrid/bench.txt" ] && echo "bench.txt: $card/apps/geomgrid/bench.txt"
+if [ -f "$card/apps/geomgrid/bench.txt" ]; then echo "bench.txt: $card/apps/geomgrid/bench.txt"; fi

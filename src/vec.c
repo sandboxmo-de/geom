@@ -1,7 +1,7 @@
 /* Vector arithmetic. See geom/vec.h. */
 #include "geom/vec.h"
 
-#include <math.h>
+#include "root.h"
 
 GeomVec3 geom_v3(float x, float y, float z) {
   GeomVec3 r;
@@ -27,7 +27,7 @@ GeomVec3 geom_v3_cross(GeomVec3 a, GeomVec3 b) {
 }
 
 float geom_v3_len_sq(GeomVec3 a) { return geom_v3_dot(a, a); }
-float geom_v3_len(GeomVec3 a) { return sqrtf(geom_v3_dot(a, a)); }
+float geom_v3_len(GeomVec3 a) { return geom__root(geom_v3_dot(a, a)); }
 float geom_v3_dist_sq(GeomVec3 a, GeomVec3 b) { return geom_v3_len_sq(geom_v3_sub(a, b)); }
 float geom_v3_dist(GeomVec3 a, GeomVec3 b) { return geom_v3_len(geom_v3_sub(a, b)); }
 
@@ -45,7 +45,7 @@ GeomVec3 geom_v3_normalize_or(GeomVec3 a, GeomVec3 fallback) {
     a = geom_v3_scale(a, 1.0f / m);
     n = geom_v3_dot(a, a);
   }
-  float inv = 1.0f / sqrtf(n);
+  float inv = 1.0f / geom__root(n);
   return geom_v3(a.x * inv, a.y * inv, a.z * inv);
 }
 

@@ -4,9 +4,8 @@
 #include "geom/mat4.h"
 #include "geom/vec.h"
 
+#include "root.h"
 #include "samebits/samebits.h"
-
-#include <math.h>
 
 GeomQuat geom_quat(float x, float y, float z, float w) {
   GeomQuat q;
@@ -35,7 +34,7 @@ GeomQuat geom_quat_inverse(GeomQuat q) {
 GeomQuat geom_quat_normalize(GeomQuat q) {
   float n = geom_quat_dot(q, q);
   if (!(n > 1e-30f && n < 1e30f)) return geom_quat_identity();
-  float inv = 1.0f / sqrtf(n);
+  float inv = 1.0f / geom__root(n);
   return geom_quat(q.x * inv, q.y * inv, q.z * inv, q.w * inv);
 }
 
@@ -54,16 +53,16 @@ GeomQuat geom_quat_from_mat4(const GeomMat4* mat) {
   float trace = m00 + m11 + m22;
   GeomQuat q;
   if (trace >= m00 && trace >= m11 && trace >= m22) {
-    float s = sqrtf(trace + 1.0f) * 2.0f;
+    float s = geom__root(trace + 1.0f) * 2.0f;
     q = geom_quat((A(2, 1) - A(1, 2)) / s, (A(0, 2) - A(2, 0)) / s, (A(1, 0) - A(0, 1)) / s, s * 0.25f);
   } else if (m00 >= m11 && m00 >= m22) {
-    float s = sqrtf(1.0f + m00 - m11 - m22) * 2.0f;
+    float s = geom__root(1.0f + m00 - m11 - m22) * 2.0f;
     q = geom_quat(s * 0.25f, (A(0, 1) + A(1, 0)) / s, (A(0, 2) + A(2, 0)) / s, (A(2, 1) - A(1, 2)) / s);
   } else if (m11 >= m22) {
-    float s = sqrtf(1.0f + m11 - m00 - m22) * 2.0f;
+    float s = geom__root(1.0f + m11 - m00 - m22) * 2.0f;
     q = geom_quat((A(0, 1) + A(1, 0)) / s, s * 0.25f, (A(1, 2) + A(2, 1)) / s, (A(0, 2) - A(2, 0)) / s);
   } else {
-    float s = sqrtf(1.0f + m22 - m00 - m11) * 2.0f;
+    float s = geom__root(1.0f + m22 - m00 - m11) * 2.0f;
     q = geom_quat((A(0, 2) + A(2, 0)) / s, (A(1, 2) + A(2, 1)) / s, s * 0.25f, (A(1, 0) - A(0, 1)) / s);
   }
 #undef A
@@ -99,7 +98,7 @@ GeomQuat geom_quat_slerp(GeomQuat a, GeomQuat b, float t) {
    * of the dot product doesn't */
   GeomQuat diff = geom_quat(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
   GeomQuat sum = geom_quat(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w);
-  float theta = 2.0f * sb_atan2f(sqrtf(geom_quat_dot(diff, diff)), sqrtf(geom_quat_dot(sum, sum)));
+  float theta = 2.0f * sb_atan2f(geom__root(geom_quat_dot(diff, diff)), geom__root(geom_quat_dot(sum, sum)));
   float inv = 1.0f / sb_sinf(theta);
   float s0 = sb_sinf((1.0f - t) * theta) * inv;
   float s1 = sb_sinf(t * theta) * inv;
