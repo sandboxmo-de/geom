@@ -19,6 +19,7 @@
 #endif
 #if GEOM_F64
 #include "geom/f64/f64.h"
+#include "f64/f64_revisions.h"
 #endif
 
 /* The expected digests, from the first run on macOS arm64. Section order as in `sections`. */
@@ -39,7 +40,7 @@ static const uint64_t expected[] = {
     0x8a72371365641b2eull, /* fx, only with GEOM_FX */
 #endif
 #if GEOM_F64
-    0xbb8c4636b84d669bull, /* f64, only with GEOM_F64 */
+    0, /* f64, only with GEOM_F64: f64_revisions.h has it, under GEOM_F64_REVISION */
 #endif
 };
 
@@ -449,6 +450,16 @@ static void section_f64(Hash* s) {
 }
 #endif
 
+#if GEOM_F64
+/* The digest listed for GEOM_F64_REVISION, or 0 when the list doesn't end with that revision or
+ * isn't numbered 1, 2, 3 and so on. */
+static uint64_t f64_expected_digest(void) {
+  for (int i = 0; i < F64_REVISION_COUNT; i++)
+    if (f64_revisions[i].revision != i + 1) return 0;
+  return F64_REVISION_COUNT == GEOM_F64_REVISION ? f64_revisions[F64_REVISION_COUNT - 1].digest : 0;
+}
+#endif
+
 typedef struct Section {
   const char* name;
   void (*run)(Hash* s);
@@ -482,12 +493,22 @@ int geom_determinism_run(int print_all) {
     s.h = 0xCBF29CE484222325ull;
     s.rng = 0x9E3779B9u + (uint32_t)i;
     sections[i].run(&s);
-    int ok = s.h == expected[i];
+    uint64_t want = expected[i];
+#if GEOM_F64
+    if (sections[i].run == section_f64) want = f64_expected_digest();
+#endif
+    int ok = s.h == want;
     if (!ok) bad++;
     if (print_all || !ok) {
       printf("geom digest %-20s %08lx%08lx %s\n", sections[i].name, (unsigned long)(s.h >> 32),
              (unsigned long)(s.h & 0xFFFFFFFFu), ok ? "ok" : "MISMATCH");
     }
+#if GEOM_F64
+    if (!ok && sections[i].run == section_f64)
+      printf("  This isn't the digest test/f64/f64_revisions.h has for GEOM_F64_REVISION %d. If the\n"
+             "  results are meant to change, raise GEOM_F64_REVISION and add the new digest there.\n",
+             GEOM_F64_REVISION);
+#endif
   }
   printf("geom determinism: %s\n", bad ? "FAILED" : "all digests match");
   return bad ? 1 : 0;

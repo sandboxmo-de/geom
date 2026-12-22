@@ -39,6 +39,13 @@ extern "C" {
 /* The bit pattern of every NaN these functions return. */
 #define GEOM_F64_NAN_BITS 0x7FF8000000000000ull
 
+/* Which results this build of the module gives. It goes up by one whenever any function returns
+ * different bits for any argument, fixes included, and stays put for changes that keep every bit,
+ * such as making something faster, and for new functions. Two programs with the same revision get
+ * the same bits, so networked peers can compare it and replays can record it. It's separate from
+ * geom's version, which moves for other reasons too. A plain integer, usable in #if. */
+#define GEOM_F64_REVISION 1
+
 double geom_f64_sin(double x);
 double geom_f64_cos(double x);
 /* Both at once, with the same values as geom_f64_sin and geom_f64_cos, for less than the price of

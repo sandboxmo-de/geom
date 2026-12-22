@@ -5,6 +5,14 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits. A fix that changes no result raises
 the patch number.
 
+## 0.8.0 (2026-12-21)
+
+- `GEOM_F64_REVISION` in `include/geom/f64/f64.h`, an integer that goes up whenever an f64 function
+  returns different bits for any argument. Programs that have to agree on results can compare it,
+  and replays can record it. It's 1, for the results 0.7.0 gives; no result changed.
+- `test/f64/f64_revisions.h` lists the f64 digest for each revision, and the digest test fails when
+  the results and the revision don't go together.
+
 ## 0.7.0 (2026-12-21)
 
 - A new module, f64 (`-DGEOM_F64`, on by default), in `include/geom/f64/f64.h`: `geom_f64_sin`,

@@ -196,6 +196,13 @@ for the last result. libm is macOS's.
 from mpmath, the largest errors found among them, then the special values, the exact cases and the
 symmetries. The digest test has a section for the module.
 
+**Revision.** `GEOM_F64_REVISION` is an integer that goes up whenever any f64 function returns
+different bits for any argument, even when the change is a fix. Changes that keep every bit don't
+move it, and neither do new functions. Peers in a networked game can compare it, and a replay can
+record it. `test/f64/f64_revisions.h` lists the digest of each revision, and the digest test fails
+when the results change and the number doesn't. The digest is a sample of about 460,000 inputs,
+so anyone changing the module's arithmetic raises the number unless they can show that no result moves.
+
 ## The gamefloat module
 
 `-DGEOM_GAMEFLOAT=ON` adds an optional module in `include/geom/gamefloat/` (include
@@ -507,7 +514,8 @@ The Wii run was in Dolphin only. Dolphin emulates Broadway's FPU closely, but a 
 Wii would settle it.
 
 If a change to geom is meant to change results, update the digests in `test/determinism.c` from
-one platform and confirm the others match the new values.
+one platform and confirm the others match the new values. For the f64 section, raise
+`GEOM_F64_REVISION` and add its digest to `test/f64/f64_revisions.h` instead of replacing one.
 
 ## Building
 
