@@ -20,47 +20,21 @@ set(GEOM_SOURCES
   src/vec.c
   src/mat4.c
   src/quat.c
-  src/trig.c
-  src/exp.c
   src/shapes.c
   src/query.c
   src/sweep.c
   src/grid.c
   src/version.c)
 
-# gamefloat: a second set of float rules that reproduce a particular engine's arithmetic bit for
-# bit (include/geom/gamefloat/gamefloat.h). Off by default; with it off, nothing in the build
-# changes.
-option(GEOM_GAMEFLOAT "Build the optional gamefloat module" OFF)
-if(GEOM_GAMEFLOAT)
-  list(APPEND GEOM_SOURCES
-    src/gamefloat/gf_float.c
-    src/gamefloat/gf_vec.c
-    src/gamefloat/gf_mat.c
-    src/gamefloat/gf_quat.c
-    src/gamefloat/gf_trig.c
-    src/gamefloat/gf_units.c)
-endif()
-
-# fx: sine, cosine and 2^x in 16.16 fixed point, integer arithmetic only (include/geom/fx/fx.h),
-# for builds with no floating point. On by default: it's about 2.5 KB of tables and code with no
-# libm and no platform differences, and from a static library it's only linked into programs that
-# call it. With it off, nothing in the build changes.
-option(GEOM_FX "Build the fx module (16.16 fixed-point sine, cosine and 2^x)" ON)
-if(GEOM_FX)
-  list(APPEND GEOM_SOURCES src/fx/fx.c)
-endif()
-
-# f64: sin, cos, tan, their inverses, exp, exp2, log, log2 and pow in double precision, for any
-# double (include/geom/f64/f64.h). On by default for fx's reasons: it's tied to no engine or
-# player, it has no platform differences to opt into, and from a static library it's only linked
-# into programs that call it. With it off, nothing in the build changes.
-option(GEOM_F64 "Build the f64 module (double-precision elementary functions)" ON)
-if(GEOM_F64)
-  list(APPEND GEOM_SOURCES
-    src/f64/f64_trig.c
-    src/f64/f64_atan.c
-    src/f64/f64_exp.c)
+# samebits has the trigonometry. A project that has already added it keeps its own; otherwise it
+# comes from SAMEBITS_DIR.
+if(NOT TARGET samebits)
+  set(SAMEBITS_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../samebits" CACHE PATH "A samebits checkout, which geom links")
+  if(NOT EXISTS "${SAMEBITS_DIR}/CMakeLists.txt")
+    message(FATAL_ERROR "geom needs the samebits library, and there's none at ${SAMEBITS_DIR}. Put a samebits "
+                        "checkout beside geom, set SAMEBITS_DIR to one, or add samebits to the project before geom.")
+  endif()
+  add_subdirectory("${SAMEBITS_DIR}" "${CMAKE_CURRENT_BINARY_DIR}/samebits")
 endif()
 
 # GCC may merge byte reads into a wider load at an odd address; Broadway traps on a float load
@@ -72,15 +46,7 @@ endif()
 add_library(geom STATIC ${GEOM_SOURCES})
 target_include_directories(geom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(geom PUBLIC ${GEOM_FP_FLAGS})
-if(GEOM_GAMEFLOAT)
-  target_compile_definitions(geom PUBLIC GEOM_GAMEFLOAT=1)
-endif()
-if(GEOM_FX)
-  target_compile_definitions(geom PUBLIC GEOM_FX=1)
-endif()
-if(GEOM_F64)
-  target_compile_definitions(geom PUBLIC GEOM_F64=1)
-endif()
+target_link_libraries(geom PUBLIC samebits)
 set_target_properties(geom PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 if(NOT MSVC)
   target_compile_options(geom PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)

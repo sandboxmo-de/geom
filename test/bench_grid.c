@@ -1,4 +1,4 @@
-/* Times geom_grid_box against a copy of the stamp-based box query in os/sandbox's world.c (the
+/* Times geom_grid_box against a copy of the stamp-based box query in the Sandbox framework's world.c (the
  * same copy test_grid.c checks the order against), on a level-sized mesh with player-sized
  * boxes. It isn't a test and ctest doesn't run it.
  *

@@ -1,8 +1,9 @@
 /* 4x4 matrices. See geom/mat4.h. */
 #include "geom/mat4.h"
 
-#include "geom/trig.h"
 #include "geom/vec.h"
+
+#include "samebits/samebits.h"
 
 #include <string.h>
 
@@ -24,7 +25,7 @@ void geom_mat4_scaling(GeomVec3 s, GeomMat4* out) {
 /* Fills the 2x2 block of axes i and j (in that order) with a rotation by angle from i toward j. */
 static void rotation(int i, int j, float angle, GeomMat4* out) {
   float s, c;
-  geom_sincosf(angle, &s, &c);
+  sb_sincosf(angle, &s, &c);
   geom_mat4_identity(out);
   out->m[i * 4 + i] = c;
   out->m[i * 4 + j] = s;
@@ -261,7 +262,7 @@ void geom_mat4_look_at(GeomVec3 eye, GeomVec3 target, GeomVec3 up, GeomMat4* out
 }
 
 void geom_mat4_perspective(float fov_y, float aspect, float n, float f, GeomClipDepth depth, GeomMat4* out) {
-  float y = 1.0f / geom_tanf(fov_y * 0.5f);
+  float y = 1.0f / sb_tanf(fov_y * 0.5f);
   float* m = out->m;
   memset(m, 0, sizeof out->m);
   m[0] = y / aspect;

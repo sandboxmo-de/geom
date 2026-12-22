@@ -2,8 +2,9 @@
 #include "geom/quat.h"
 
 #include "geom/mat4.h"
-#include "geom/trig.h"
 #include "geom/vec.h"
+
+#include "samebits/samebits.h"
 
 #include <math.h>
 
@@ -42,7 +43,7 @@ GeomQuat geom_quat_from_axis_angle(GeomVec3 axis, float angle) {
   GeomVec3 a = geom_v3_normalize(axis);
   if (a.x == 0.0f && a.y == 0.0f && a.z == 0.0f) return geom_quat_identity();
   float s, c;
-  geom_sincosf(angle * 0.5f, &s, &c);
+  sb_sincosf(angle * 0.5f, &s, &c);
   return geom_quat(a.x * s, a.y * s, a.z * s, c);
 }
 
@@ -98,10 +99,10 @@ GeomQuat geom_quat_slerp(GeomQuat a, GeomQuat b, float t) {
    * of the dot product doesn't */
   GeomQuat diff = geom_quat(a.x - b.x, a.y - b.y, a.z - b.z, a.w - b.w);
   GeomQuat sum = geom_quat(a.x + b.x, a.y + b.y, a.z + b.z, a.w + b.w);
-  float theta = 2.0f * geom_atan2f(sqrtf(geom_quat_dot(diff, diff)), sqrtf(geom_quat_dot(sum, sum)));
-  float inv = 1.0f / geom_sinf(theta);
-  float s0 = geom_sinf((1.0f - t) * theta) * inv;
-  float s1 = geom_sinf(t * theta) * inv;
+  float theta = 2.0f * sb_atan2f(sqrtf(geom_quat_dot(diff, diff)), sqrtf(geom_quat_dot(sum, sum)));
+  float inv = 1.0f / sb_sinf(theta);
+  float s0 = sb_sinf((1.0f - t) * theta) * inv;
+  float s1 = sb_sinf(t * theta) * inv;
   return geom_quat_normalize(
       geom_quat(a.x * s0 + b.x * s1, a.y * s0 + b.y * s1, a.z * s0 + b.z * s1, a.w * s0 + b.w * s1));
 }

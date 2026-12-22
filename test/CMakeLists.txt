@@ -1,7 +1,5 @@
 # geom's tests. On the host they run under ctest. For the Wii (devkitPro's Wii.cmake) only the
-# determinism digest (with its fx and f64 sections when those are on) and the grid timing are
-# built, as DOLs, plus the gamefloat vectors when GEOM_GAMEFLOAT is on; scripts/run_wii.sh
-# runs them in Dolphin.
+# determinism digest and the grid timing are built, as DOLs; scripts/run_wii.sh runs them in Dolphin.
 
 if(NINTENDO_WII)
   add_executable(geom_determinism_wii wii/wii_main.c determinism.c)
@@ -10,11 +8,6 @@ if(NINTENDO_WII)
   add_executable(geom_bench_grid_wii wii/bench_main.c bench_grid.c)
   target_link_libraries(geom_bench_grid_wii PRIVATE geom fat wiiuse bte ogc m)
   ogc_create_dol(geom_bench_grid_wii)
-  if(GEOM_GAMEFLOAT)
-    add_executable(geom_gamefloat_wii gamefloat/wii_gf_main.c gamefloat/gf_vectors.c)
-    target_link_libraries(geom_gamefloat_wii PRIVATE geom fat ogc m)
-    ogc_create_dol(geom_gamefloat_wii)
-  endif()
   return()
 endif()
 
@@ -27,51 +20,12 @@ function(geom_test name)
 endfunction()
 
 geom_test(test_vec_mat_quat test_vec_mat_quat.c)
-geom_test(test_trig test_trig.c)
-geom_test(test_exp test_exp.c)
 geom_test(test_query_sweep test_query_sweep.c)
 geom_test(test_grid test_grid.c)
 geom_test(test_determinism test_determinism.c determinism.c)
 geom_test(test_version test_version.c)
-# the full error sweep takes a few seconds; give slow emulated runs room
-set_tests_properties(test_trig test_exp test_determinism PROPERTIES TIMEOUT 1200)
-
-# gamefloat (GEOM_GAMEFLOAT=ON): unit checks, and the clean-room spec's vector files when the
-# folder is there.
-if(GEOM_GAMEFLOAT)
-  geom_test(test_gamefloat gamefloat/test_gamefloat.c)
-  set(GEOM_GF_VECTORS "${PROJECT_SOURCE_DIR}/../cleanroom-spec/vectors"
-      CACHE PATH "The clean-room spec's vectors folder, for test_gf_vectors")
-  if(EXISTS "${GEOM_GF_VECTORS}/a1/fdiv.bin")
-    add_executable(test_gf_vectors gamefloat/test_gf_vectors.c gamefloat/gf_vectors.c)
-    target_link_libraries(test_gf_vectors PRIVATE geom)
-    set_target_properties(test_gf_vectors PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
-    if(EMSCRIPTEN)
-      # node reads the vector files straight from the host's file system
-      target_link_options(test_gf_vectors PRIVATE -sNODERAWFS=1 -sALLOW_MEMORY_GROWTH=1)
-    endif()
-    add_test(NAME test_gf_vectors COMMAND test_gf_vectors "${GEOM_GF_VECTORS}")
-    set_tests_properties(test_gf_vectors PROPERTIES TIMEOUT 1200)
-  else()
-    message(STATUS "geom: no vectors at ${GEOM_GF_VECTORS}; test_gf_vectors not built")
-  endif()
-endif()
-
-# fx (GEOM_FX=ON, the default): every input against the correctly rounded digests, and the
-# properties the header promises.
-if(GEOM_FX)
-  geom_test(test_fx fx/test_fx.c)
-endif()
-
-# f64 (GEOM_F64=ON, the default): the generator's cases to the bit, the special values, the exact
-# results and the symmetries.
-if(GEOM_F64)
-  geom_test(test_f64 f64/test_f64.c)
-  # the timing against the C library, built but not one of the tests
-  add_executable(bench_f64 f64/bench_f64.c)
-  target_link_libraries(bench_f64 PRIVATE geom)
-  set_target_properties(bench_f64 PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
-endif()
+# give slow emulated runs room
+set_tests_properties(test_determinism PROPERTIES TIMEOUT 1200)
 
 # The grid timing; built with the tests but not one of them. Run it by hand.
 add_executable(bench_grid bench_grid_main.c bench_grid.c)
@@ -104,12 +58,7 @@ if(CMAKE_CXX_COMPILER)
   add_library(geom_cxx STATIC ${cxx_sources})
   target_include_directories(geom_cxx PUBLIC ${PROJECT_SOURCE_DIR}/include PRIVATE ${PROJECT_SOURCE_DIR}/src)
   target_compile_options(geom_cxx PUBLIC ${GEOM_FP_FLAGS})
-  if(GEOM_FX)
-    target_compile_definitions(geom_cxx PUBLIC GEOM_FX=1)
-  endif()
-  if(GEOM_F64)
-    target_compile_definitions(geom_cxx PUBLIC GEOM_F64=1)
-  endif()
+  target_link_libraries(geom_cxx PUBLIC samebits)
   set_target_properties(geom_cxx PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
   if(NOT MSVC)
     target_compile_options(geom_cxx PRIVATE -Wall -Wextra -Wpedantic)

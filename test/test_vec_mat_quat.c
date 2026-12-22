@@ -1,6 +1,8 @@
 /* Vectors, matrices and quaternions. */
 #include "check.h"
 
+#include "samebits/samebits.h"
+
 static void mat_near(const GeomMat4* a, const GeomMat4* b, float eps) {
   for (int i = 0; i < 16; i++) CHECK_NEAR(a->m[i], b->m[i], eps);
 }
@@ -38,15 +40,15 @@ static void test_mat4(void) {
   CHECK_V3(geom_mat4_transform_dir(&t, geom_v3(1, 1, 1)), 1, 1, 1, 0);
 
   /* rotations go counter-clockwise: x to y about z, y to z about x, z to x about y */
-  geom_mat4_rotation_z(GEOM_HALF_PI, &r);
+  geom_mat4_rotation_z(SB_HALF_PI, &r);
   CHECK_V3(geom_mat4_transform_dir(&r, geom_v3(1, 0, 0)), 0, 1, 0, 1e-7);
-  geom_mat4_rotation_x(GEOM_HALF_PI, &r);
+  geom_mat4_rotation_x(SB_HALF_PI, &r);
   CHECK_V3(geom_mat4_transform_dir(&r, geom_v3(0, 1, 0)), 0, 0, 1, 1e-7);
-  geom_mat4_rotation_y(GEOM_HALF_PI, &r);
+  geom_mat4_rotation_y(SB_HALF_PI, &r);
   CHECK_V3(geom_mat4_transform_dir(&r, geom_v3(0, 0, 1)), 1, 0, 0, 1e-7);
 
   /* TRS: scale, then rotate, then translate */
-  GeomQuat q = geom_quat_from_axis_angle(geom_v3(0, 1, 0), GEOM_HALF_PI);
+  GeomQuat q = geom_quat_from_axis_angle(geom_v3(0, 1, 0), SB_HALF_PI);
   geom_mat4_from_trs(geom_v3(10, 0, 0), q, geom_v3(2, 2, 2), &m);
   CHECK_V3(geom_mat4_transform_point(&m, geom_v3(0, 0, 1)), 12, 0, 0, 1e-6);
   /* matches the product of the pieces */
@@ -106,7 +108,7 @@ static void test_mat4(void) {
   /* perspective: near and far land on the right depths in both conventions */
   GeomMat4 proj;
   GeomVec3 c;
-  geom_mat4_perspective(GEOM_HALF_PI, 2.0f, 0.5f, 100.0f, GEOM_DEPTH_NEG_ONE_TO_ONE, &proj);
+  geom_mat4_perspective(SB_HALF_PI, 2.0f, 0.5f, 100.0f, GEOM_DEPTH_NEG_ONE_TO_ONE, &proj);
   CHECK(geom_mat4_project_point(&proj, geom_v3(0, 0, -0.5f), &c));
   CHECK_NEAR(c.z, -1, 1e-6);
   geom_mat4_project_point(&proj, geom_v3(0, 0, -100), &c);
@@ -114,7 +116,7 @@ static void test_mat4(void) {
   geom_mat4_project_point(&proj, geom_v3(1, 1, -1), &c); /* 45 degrees up is the top edge */
   CHECK_NEAR(c.y, 1, 1e-6);
   CHECK_NEAR(c.x, 0.5f, 1e-6);
-  geom_mat4_perspective(GEOM_HALF_PI, 2.0f, 0.5f, 100.0f, GEOM_DEPTH_ZERO_TO_ONE, &proj);
+  geom_mat4_perspective(SB_HALF_PI, 2.0f, 0.5f, 100.0f, GEOM_DEPTH_ZERO_TO_ONE, &proj);
   geom_mat4_project_point(&proj, geom_v3(0, 0, -0.5f), &c);
   CHECK_NEAR(c.z, 0, 1e-6);
   geom_mat4_project_point(&proj, geom_v3(0, 0, -100), &c);
@@ -123,11 +125,11 @@ static void test_mat4(void) {
 }
 
 static void test_quat(void) {
-  GeomQuat a = geom_quat_from_axis_angle(geom_v3(0, 0, 2), GEOM_HALF_PI);
+  GeomQuat a = geom_quat_from_axis_angle(geom_v3(0, 0, 2), SB_HALF_PI);
   CHECK_V3(geom_quat_rotate(a, geom_v3(1, 0, 0)), 0, 1, 0, 1e-7);
   CHECK(geom_quat_from_axis_angle(geom_v3_zero(), 1.0f).w == 1.0f);
   /* mul applies the right one first */
-  GeomQuat b = geom_quat_from_axis_angle(geom_v3(1, 0, 0), GEOM_HALF_PI);
+  GeomQuat b = geom_quat_from_axis_angle(geom_v3(1, 0, 0), SB_HALF_PI);
   GeomVec3 v = geom_v3(0, 1, 0);
   GeomVec3 seq = geom_quat_rotate(a, geom_quat_rotate(b, v));
   GeomVec3 comb = geom_quat_rotate(geom_quat_mul(a, b), v);
