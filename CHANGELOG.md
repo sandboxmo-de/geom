@@ -2,8 +2,17 @@
 
 geom follows semantic versioning. A new function raises the minor number. Any change to what
 an existing function returns, and so to a determinism digest, raises the major number, since
-code that replays recorded inputs depends on those bits. A fix that changes no result raises
+code that replays recorded inputs depends on those bits, and so does removing a function. A fix that changes no result raises
 the patch number.
+
+## 2.0.0 (2026-12-21)
+
+- The dtab module is removed: `include/geom/dtab/`, its functions and tables, and the CMake options
+  `GEOM_DTAB`, `GEOM_DTAB_LIBM` and `GEOM_DTAB_EXTENDED`. Its tables covered one module player's
+  inputs, and `geom_f64_log`, `geom_f64_sin` and `geom_f64_exp2` give the same bits for all 56,275
+  of their entries (1.0.0 checked each one). Code that still needs dtab can stay on 1.0.0 or earlier.
+- Removing functions is why this is a major version. Nothing else changes: every other function
+  returns what it did in 1.0.0, and `GEOM_F64_REVISION` stays at 2.
 
 ## 1.0.0 (2026-12-21)
 

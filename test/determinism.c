@@ -11,9 +11,6 @@
 #include <string.h>
 
 #include "geom/geom.h"
-#if GEOM_DTAB
-#include "geom/dtab/dtab.h"
-#endif
 #if GEOM_FX
 #include "geom/fx/fx.h"
 #endif
@@ -30,12 +27,6 @@ static const uint64_t expected[] = {
     0x1bbf17d9c75b19c8ull, /* sweeps */
     0x69faef0743461e2full, /* grid */
     0xb9948aed26483238ull, /* exp2 */
-#if GEOM_DTAB
-    0xc297075636711d5aull, /* dtab tables, only with GEOM_DTAB */
-#endif
-#if GEOM_DTAB_EXTENDED
-    0x752daab78c999f92ull, /* dtab extended tables, only with GEOM_DTAB_EXTENDED */
-#endif
 #if GEOM_FX
     0x8a72371365641b2eull, /* fx, only with GEOM_FX */
 #endif
@@ -336,32 +327,6 @@ static void section_exp2(Hash* s) {
   for (int32_t i = -10 * 65536; i < 10 * 65536; i++) hash_f(s, geom_exp2f((float)i * (1.0f / 65536.0f)));
 }
 
-#if GEOM_DTAB
-static void hash_dtab_tables(Hash* s, int first_id, int end_id) {
-  for (int id = first_id; id < end_id; id++) {
-    const GeomDtabTable* t = geom_dtab_table(id);
-    hash_u32(s, (uint32_t)t->first);
-    hash_u32(s, (uint32_t)t->count);
-    for (int i = 0; i < t->count; i++) {
-      uint64_t u;
-      memcpy(&u, &t->values[i], sizeof u);
-      hash_u32(s, (uint32_t)u);
-      hash_u32(s, (uint32_t)(u >> 32));
-    }
-  }
-}
-
-/* every core table entry, low word first, with each table's first input and count; the same
- * with or without GEOM_DTAB_LIBM, since that changes only what the functions return */
-static void section_dtab(Hash* s) { hash_dtab_tables(s, 0, GEOM_DTAB_TABLE_COUNT); }
-#endif
-
-#if GEOM_DTAB_EXTENDED
-/* the extended tables the same way, in a section of their own so the core section's digest is
- * the same whether they're built or not */
-static void section_dtab_ext(Hash* s) { hash_dtab_tables(s, GEOM_DTAB_TABLE_COUNT, GEOM_DTAB_TABLE_ALL); }
-#endif
-
 #if GEOM_FX
 /* sine and cosine of every angle in a turn and of 2^16 int32 angles spread over the whole range,
  * then 2^x for every x in [-18, 16) in Q16 and for the same spread. It draws nothing from the
@@ -472,12 +437,6 @@ static const Section sections[] = {
     {"sweeps", section_sweep},
     {"grid", section_grid},
     {"exp2", section_exp2},
-#if GEOM_DTAB
-    {"dtab tables", section_dtab},
-#endif
-#if GEOM_DTAB_EXTENDED
-    {"dtab extended", section_dtab_ext},
-#endif
 #if GEOM_FX
     {"fx", section_fx},
 #endif

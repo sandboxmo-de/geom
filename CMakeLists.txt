@@ -42,25 +42,6 @@ if(GEOM_GAMEFLOAT)
     src/gamefloat/gf_units.c)
 endif()
 
-# dtab: double-precision ln, sin and powers of two over fixed integer domains, from generated
-# tables (include/geom/dtab/dtab.h). Off by default; with it off, nothing in the build changes.
-# GEOM_DTAB_LIBM makes its functions call the C library's log, sin and pow instead, to compare
-# against. GEOM_DTAB_EXTENDED adds the tables for the wider pitch envelope and cutoff inputs
-# (about 416 KB).
-option(GEOM_DTAB "Build the optional dtab module" OFF)
-option(GEOM_DTAB_LIBM "dtab: call the C library instead of reading the tables" OFF)
-option(GEOM_DTAB_EXTENDED "dtab: add the extended pitch envelope and cutoff tables" OFF)
-if(GEOM_DTAB)
-  list(APPEND GEOM_SOURCES src/dtab/dtab.c)
-else()
-  if(GEOM_DTAB_LIBM)
-    message(WARNING "geom: GEOM_DTAB_LIBM does nothing without GEOM_DTAB")
-  endif()
-  if(GEOM_DTAB_EXTENDED)
-    message(WARNING "geom: GEOM_DTAB_EXTENDED does nothing without GEOM_DTAB")
-  endif()
-endif()
-
 # fx: sine, cosine and 2^x in 16.16 fixed point, integer arithmetic only (include/geom/fx/fx.h),
 # for builds with no floating point. On by default: it's about 2.5 KB of tables and code with no
 # libm and no platform differences, and from a static library it's only linked into programs that
@@ -100,21 +81,11 @@ endif()
 if(GEOM_F64)
   target_compile_definitions(geom PUBLIC GEOM_F64=1)
 endif()
-if(GEOM_DTAB)
-  target_compile_definitions(geom PUBLIC GEOM_DTAB=1)
-  if(GEOM_DTAB_LIBM)
-    target_compile_definitions(geom PUBLIC GEOM_DTAB_LIBM=1)
-  endif()
-  if(GEOM_DTAB_EXTENDED)
-    target_compile_definitions(geom PUBLIC GEOM_DTAB_EXTENDED=1)
-  endif()
-endif()
 set_target_properties(geom PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON C_EXTENSIONS OFF)
 if(NOT MSVC)
   target_compile_options(geom PRIVATE -Wall -Wextra -Wpedantic -Wshadow -Wconversion -Wno-sign-conversion)
 endif()
-# sqrtf is the only libm function geom calls (and log, sin and pow with GEOM_DTAB_LIBM); some
-# platforms keep them in libm
+# sqrtf is the only libm function geom calls; some platforms keep it in libm
 find_library(GEOM_LIBM m)
 if(GEOM_LIBM)
   target_link_libraries(geom PUBLIC ${GEOM_LIBM})

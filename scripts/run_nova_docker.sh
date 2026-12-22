@@ -11,9 +11,7 @@
 # When the clean-room spec's vectors are there (GEOM_GF_VECTORS, default
 # ../cleanroom-spec/vectors), a second
 # build with GEOM_GAMEFLOAT=ON runs the gamefloat tests against them, also mounted read-only.
-# Four more builds have GEOM_DTAB=ON, with and without GEOM_DTAB_EXTENDED and GEOM_DTAB_LIBM;
-# the libm ones list where glibc differs from the tables. The generator's checks run too, against
-# glibc, when the image has python3, and so does the fx generator's.
+# The fx generator's checks run too, when the image has python3.
 #
 #   scripts/run_nova_docker.sh [image]
 #
@@ -67,22 +65,7 @@ docker run --rm --platform linux/arm64 --network none \
     gcc -std=gnu99 -O2 -mcpu=native -I/geom/include -c /geom/src/f64/*.c
     echo "fused instructions in the objects: $(objdump -d *.o | grep -cE "fn?m(add|sub|la|ls)")"
     gcc -std=gnu99 -O2 -I/geom/include -I/geom/test /geom/test/f64/test_f64.c *.o -lm -o t && ./t
-    for ext in OFF ON; do
-      for libm in OFF ON; do
-        echo "== GEOM_DTAB=ON GEOM_DTAB_EXTENDED=$ext GEOM_DTAB_LIBM=$libm"
-        b=/tmp/dt$ext$libm
-        cmake -S /geom -B $b -G Ninja -DCMAKE_BUILD_TYPE=Release -DGEOM_SANDBOX_INCLUDE=/sbx-include \
-          -DGEOM_DTAB=ON -DGEOM_DTAB_EXTENDED=$ext -DGEOM_DTAB_LIBM=$libm >/dev/null
-        cmake --build $b 2>&1 | grep -E "warning|error" || true
-        (cd $b && ctest --output-on-failure | tail -3)
-        $b/test/test_determinism | grep -E "dtab|determinism"
-        $b/test/test_dtab -v
-        $b/test/test_f64_dtab
-      done
-    done
     if command -v python3 >/dev/null; then
-      echo "== scripts/gen_dtab_tables.py --check, against glibc"
-      python3 -I /geom/scripts/gen_dtab_tables.py --check | sed -n "/Against/,\$p"
       echo "== scripts/gen_fx_tables.py --check"
       python3 -I /geom/scripts/gen_fx_tables.py --check
     fi

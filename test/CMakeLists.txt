@@ -1,5 +1,5 @@
 # geom's tests. On the host they run under ctest. For the Wii (devkitPro's Wii.cmake) only the
-# determinism digest (with its fx, f64 and dtab sections when those are on) and the grid timing are
+# determinism digest (with its fx and f64 sections when those are on) and the grid timing are
 # built, as DOLs, plus the gamefloat vectors when GEOM_GAMEFLOAT is on; scripts/run_wii.sh
 # runs them in Dolphin.
 
@@ -57,12 +57,6 @@ if(GEOM_GAMEFLOAT)
   endif()
 endif()
 
-# dtab (GEOM_DTAB=ON): the pins, the generator's values, the functions, where the _or_libm
-# functions take each value from, and the libm option's differences when that's on.
-if(GEOM_DTAB)
-  geom_test(test_dtab dtab/test_dtab.c)
-endif()
-
 # fx (GEOM_FX=ON, the default): every input against the correctly rounded digests, and the
 # properties the header promises.
 if(GEOM_FX)
@@ -77,10 +71,6 @@ if(GEOM_F64)
   add_executable(bench_f64 f64/bench_f64.c)
   target_link_libraries(bench_f64 PRIVATE geom)
   set_target_properties(bench_f64 PROPERTIES C_STANDARD 99 C_STANDARD_REQUIRED ON)
-  # f64 against the dtab tables, which are correctly rounded
-  if(GEOM_DTAB)
-    geom_test(test_f64_dtab f64/test_f64_dtab.c)
-  endif()
 endif()
 
 # The grid timing; built with the tests but not one of them. Run it by hand.
@@ -119,15 +109,6 @@ if(CMAKE_CXX_COMPILER)
   endif()
   if(GEOM_F64)
     target_compile_definitions(geom_cxx PUBLIC GEOM_F64=1)
-  endif()
-  if(GEOM_DTAB)
-    target_compile_definitions(geom_cxx PUBLIC GEOM_DTAB=1)
-    if(GEOM_DTAB_LIBM)
-      target_compile_definitions(geom_cxx PUBLIC GEOM_DTAB_LIBM=1)
-    endif()
-    if(GEOM_DTAB_EXTENDED)
-      target_compile_definitions(geom_cxx PUBLIC GEOM_DTAB_EXTENDED=1)
-    endif()
   endif()
   set_target_properties(geom_cxx PROPERTIES CXX_STANDARD 11 CXX_STANDARD_REQUIRED ON CXX_EXTENSIONS OFF)
   if(NOT MSVC)
