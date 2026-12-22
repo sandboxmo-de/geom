@@ -129,7 +129,7 @@ has to agree across platforms, such as an evaluator for user-written expressions
 
 It's built by default (`GEOM_F64`, ON), for the reasons fx is: it isn't tied to one engine or
 player, there are no platform differences to opt into, and a program that doesn't call it doesn't
-link it. It's bigger than fx, with 5.5 KB of tables and about 12.5 KB of code on arm64. With
+link it. It's bigger than fx, with 5.9 KB of tables and about 13.6 KB of code on arm64. With
 `-DGEOM_F64=OFF` the library's objects are byte for byte the ones 0.6.0 built, apart from the
 version number in `version.c`.
 
@@ -154,7 +154,7 @@ version number in `version.c`.
 | atan | 0.647 | 0.148 | 0.42% |
 | atan2 | 0.665 | 0.148 | 0.30% |
 | exp | 0.517 | 0.017 | 0.18% |
-| exp2 | 0.519 | 0.019 | 0.20% |
+| exp2 | 0.500 | 0.019 | 0 |
 | log | 0.504 | 0.004 | 0.06% |
 | log2 | 0.503 | 0.003 | 0.05% |
 | pow | 0.557 | 0.062 | 0.18% |
@@ -163,8 +163,13 @@ These are the largest from 40 million inputs a function (160 million for asin an
 and 3 million against mpmath, picked in each function's hard regions as well as over its whole
 domain; the last column is from the 3 million. "Before the last rounding" is the error of the
 two-part sum each function ends with, from the MPFR run; 0.5 plus that is about as large as an
-error can get. None of this is proved. `docs/f64.md` describes the methods, the error analysis and
-the search.
+error can get. These are measurements, not proofs, except for exp2.
+
+**exp2 is correctly rounded**: it returns the double nearest to 2^x, for every x. Its first step is
+good to a proved 0.0202 ulp, which decides all but about 4% of arguments. The rest go to a second
+step in 128-bit integers, proved to be good to 2^-121 of the result's leading bit. By Lefèvre and
+Muller's exhaustive search, 2^-113 is enough for every double. `docs/f64.md` has that argument, the
+methods of all the functions, the error analysis and the search.
 
 **How.** Tables of 128 entries or fewer and short polynomials, with double-double arithmetic where
 53 bits aren't enough: Cody and Waite's and Payne and Hanek's argument reductions, and Tang-style
@@ -172,7 +177,8 @@ table methods for the exponentials and logarithms. pow carries ln x to about 67 
 fused multiply-add, and `sqrtf` is the only library call.
 
 **Speed.** `build/test/bench_f64`, on an M1 Pro, in ns: over an array, and with each argument waiting
-for the last result. libm is macOS's.
+for the last result. libm is macOS's. exp2's figures are averages: 4.5 ns (22 chained) when the
+first step decides, and 34 (59 chained) when it doesn't.
 
 | Function | Arguments | geom | libm | geom, chained | libm, chained |
 | --- | --- | ---: | ---: | ---: | ---: |
@@ -187,14 +193,15 @@ for the last result. libm is macOS's.
 | atan | -5 to 5 | 5.5 | 5.8 | 33 | 26 |
 | atan2 | -5 to 5 | 12.1 | 16.9 | 38 | 33 |
 | exp | -20 to 20 | 4.1 | 3.5 | 23 | 19 |
-| exp2 | -20 to 20 | 3.8 | 2.2 | 22 | 16 |
+| exp2 | -20 to 20 | 7.1 | 2.2 | 25 | 16 |
 | log | 0.01 to 100 | 4.9 | 2.7 | 25 | 17 |
 | log2 | 0.01 to 100 | 8.1 | 2.7 | 36 | 17 |
 | pow | 0.01 to 20 | 20.2 | 9.3 | 54 | 34 |
 
 **Checks.** `test_f64` compares 24,000 results with bits worked out by `scripts/gen_f64_vectors.py`
 from mpmath, the largest errors found among them, then the special values, the exact cases and the
-symmetries. The digest test has a section for the module.
+symmetries. With `GEOM_DTAB` built, `test_f64_dtab` compares log, sin and exp2 with every entry of
+the dtab tables. The digest test has a section for the module.
 
 **Revision.** `GEOM_F64_REVISION` is an integer that goes up whenever any f64 function returns
 different bits for any argument, even when the change is a fix. Changes that keep every bit don't
@@ -494,7 +501,7 @@ With `GEOM_F64` on (the default) the last section, `f64`, hashes every f64 funct
 of 24 special values and about 460,000 other arguments: bit patterns spread over all doubles,
 numbers of ordinary size, and numbers close to 1, in [-1, 1) and in [-745, 745). NaNs go in as they
 are there, since the module returns only one. It draws nothing from the random generator either,
-and its digest is `bb8c4636b84d669b`.
+and its digest is `999ef51538d5f74d` for revision 2.
 
 | Platform | Compiler | How it ran | Result |
 | --- | --- | --- | --- |
@@ -504,7 +511,7 @@ and its digest is `bb8c4636b84d669b`.
 | WebAssembly | Emscripten 6.0.13 | ctest under node | all match |
 | Wii (Broadway) | devkitPPC GCC | `scripts/run_wii.sh`, in headless Dolphin | all match |
 
-The f64 section is new in 0.7.0, and it and the fx section have run on all of these: macOS arm64
+The fx section and the f64 section of revision 2 have run on all of these: macOS arm64
 and Linux arm64 at -O0, -O2 or -O3, and -O3 with link-time optimization, with and without the
 other modules; WebAssembly at -O0 and -O2; Windows; and the Wii in Dolphin. They've also run as
 x86_64 on macOS under Rosetta, at -O0, at -O3, and built with `-mfma -mavx2`, where the library has no

@@ -5,6 +5,19 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits. A fix that changes no result raises
 the patch number.
 
+## 1.0.0 (2026-12-21)
+
+- `geom_f64_exp2` is correctly rounded: it returns the double nearest to 2^x for every x. When its
+  first step, which is the old code, can't tell which double that is, about one time in 23, a
+  second one in 128-bit integers can. `docs/f64.md` gives the argument, which rests on Lefèvre and
+  Muller's published worst cases for 2^x. About 1 result in 500 changes, by 1 ulp.
+- `GEOM_F64_REVISION` is 2, since exp2 returns different bits, and that's also why this is a major
+  version. Every other function in geom returns what it did in 0.8.0, `geom_f64_exp` and
+  `geom_f64_pow` included.
+- With `GEOM_DTAB` built too, `test_f64_dtab` checks f64's log, sin and exp2 against every entry
+  of the dtab tables, core and extended. All 56,275 match; with revision 1's exp2, 37 didn't.
+- 424 more bytes of tables, 5,912 in all.
+
 ## 0.8.0 (2026-12-21)
 
 - `GEOM_F64_REVISION` in `include/geom/f64/f64.h`, an integer that goes up whenever an f64 function

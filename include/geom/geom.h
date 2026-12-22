@@ -38,10 +38,10 @@
  * determinism digest, raises the major number. GEOM_VERSION_NUMBER packs it as
  * major << 16 | minor << 8 | patch for comparisons, and geom_version() returns the number the
  * library was compiled with, which differs from the header's if the two are out of step. */
-#define GEOM_VERSION_MAJOR 0
-#define GEOM_VERSION_MINOR 8
+#define GEOM_VERSION_MAJOR 1
+#define GEOM_VERSION_MINOR 0
 #define GEOM_VERSION_PATCH 0
-#define GEOM_VERSION "0.8.0"
+#define GEOM_VERSION "1.0.0"
 /* No casts, so it works in #if as well as in C. */
 #define GEOM_VERSION_NUMBER (GEOM_VERSION_MAJOR * 65536 + GEOM_VERSION_MINOR * 256 + GEOM_VERSION_PATCH)
 
