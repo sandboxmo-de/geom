@@ -5,6 +5,15 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits, and so does removing a function. A fix that changes no result raises
 the patch number.
 
+## 2.1.0 (2026-12-21)
+
+- `GEOM_F32_REVISION` in `include/geom/geom.h`, for the float functions, and `GEOM_FX_REVISION` in
+  `include/geom/fx/fx.h`, for the fx module: integers that go up whenever a function they cover
+  gives a different result for any input, as `GEOM_F64_REVISION` does for f64. Both are 1, and no
+  result changed.
+- `test/revisions.h` lists the digests for each revision, and the digest test fails when the results
+  and a revision don't go together.
+
 ## 2.0.0 (2026-12-21)
 
 - The dtab module is removed: `include/geom/dtab/`, its functions and tables, and the CMake options

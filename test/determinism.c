@@ -1,6 +1,6 @@
 /* The determinism digest: runs every geom function over a large fixed set of inputs and hashes
  * the bit patterns of what comes out. Every platform has to print the same digests, and they
- * have to equal the ones checked in below.
+ * have to equal the ones checked in (revisions.h and f64/f64_revisions.h).
  *
  * Inputs come from integer arithmetic only (an xorshift generator, and integers scaled by
  * powers of two), so they're the same everywhere before geom touches them. NaN results are
@@ -11,6 +11,7 @@
 #include <string.h>
 
 #include "geom/geom.h"
+#include "revisions.h"
 #if GEOM_FX
 #include "geom/fx/fx.h"
 #endif
@@ -18,22 +19,6 @@
 #include "geom/f64/f64.h"
 #include "f64/f64_revisions.h"
 #endif
-
-/* The expected digests, from the first run on macOS arm64. Section order as in `sections`. */
-static const uint64_t expected[] = {
-    0x8b338f1869fd6134ull, /* trig */
-    0x92c3e13a107162aaull, /* vec, mat4 and quat */
-    0x595babc338672525ull, /* shapes and queries */
-    0x1bbf17d9c75b19c8ull, /* sweeps */
-    0x69faef0743461e2full, /* grid */
-    0xb9948aed26483238ull, /* exp2 */
-#if GEOM_FX
-    0x8a72371365641b2eull, /* fx, only with GEOM_FX */
-#endif
-#if GEOM_F64
-    0, /* f64, only with GEOM_F64: f64_revisions.h has it, under GEOM_F64_REVISION */
-#endif
-};
 
 typedef struct Hash {
   uint64_t h;
@@ -415,10 +400,26 @@ static void section_f64(Hash* s) {
 }
 #endif
 
+/* The digest listed for a section's current revision, or 0 when its list doesn't end with that
+ * revision or isn't numbered 1, 2, 3 and so on. */
+static uint64_t expected_f32(int section) {
+  for (int i = 0; i < F32_REVISION_COUNT; i++)
+    if (f32_revisions[i].revision != i + 1) return 0;
+  return F32_REVISION_COUNT == GEOM_F32_REVISION ? f32_revisions[F32_REVISION_COUNT - 1].digest[section] : 0;
+}
+
+#if GEOM_FX
+static uint64_t expected_fx(int section) {
+  (void)section;
+  for (int i = 0; i < FX_REVISION_COUNT; i++)
+    if (fx_revisions[i].revision != i + 1) return 0;
+  return FX_REVISION_COUNT == GEOM_FX_REVISION ? fx_revisions[FX_REVISION_COUNT - 1].digest : 0;
+}
+#endif
+
 #if GEOM_F64
-/* The digest listed for GEOM_F64_REVISION, or 0 when the list doesn't end with that revision or
- * isn't numbered 1, 2, 3 and so on. */
-static uint64_t f64_expected_digest(void) {
+static uint64_t expected_f64(int section) {
+  (void)section;
   for (int i = 0; i < F64_REVISION_COUNT; i++)
     if (f64_revisions[i].revision != i + 1) return 0;
   return F64_REVISION_COUNT == GEOM_F64_REVISION ? f64_revisions[F64_REVISION_COUNT - 1].digest : 0;
@@ -428,20 +429,27 @@ static uint64_t f64_expected_digest(void) {
 typedef struct Section {
   const char* name;
   void (*run)(Hash* s);
+  uint64_t (*expected)(int section);
+  const char* macro; /* the revision its results belong to, and the list with the digests */
+  int revision;
+  const char* list;
 } Section;
 
+#define F32 expected_f32, "GEOM_F32_REVISION", GEOM_F32_REVISION, "test/revisions.h"
+
+/* the f32 sections come first, in the order of F32Revision's digests */
 static const Section sections[] = {
-    {"trig", section_trig},
-    {"vec, mat4 and quat", section_vmq},
-    {"shapes and queries", section_query},
-    {"sweeps", section_sweep},
-    {"grid", section_grid},
-    {"exp2", section_exp2},
+    {"trig", section_trig, F32},
+    {"vec, mat4 and quat", section_vmq, F32},
+    {"shapes and queries", section_query, F32},
+    {"sweeps", section_sweep, F32},
+    {"grid", section_grid, F32},
+    {"exp2", section_exp2, F32},
 #if GEOM_FX
-    {"fx", section_fx},
+    {"fx", section_fx, expected_fx, "GEOM_FX_REVISION", GEOM_FX_REVISION, "test/revisions.h"},
 #endif
 #if GEOM_F64
-    {"f64", section_f64},
+    {"f64", section_f64, expected_f64, "GEOM_F64_REVISION", GEOM_F64_REVISION, "test/f64/f64_revisions.h"},
 #endif
 };
 
@@ -452,22 +460,16 @@ int geom_determinism_run(int print_all) {
     s.h = 0xCBF29CE484222325ull;
     s.rng = 0x9E3779B9u + (uint32_t)i;
     sections[i].run(&s);
-    uint64_t want = expected[i];
-#if GEOM_F64
-    if (sections[i].run == section_f64) want = f64_expected_digest();
-#endif
-    int ok = s.h == want;
+    int ok = s.h == sections[i].expected((int)i);
     if (!ok) bad++;
     if (print_all || !ok) {
       printf("geom digest %-20s %08lx%08lx %s\n", sections[i].name, (unsigned long)(s.h >> 32),
              (unsigned long)(s.h & 0xFFFFFFFFu), ok ? "ok" : "MISMATCH");
     }
-#if GEOM_F64
-    if (!ok && sections[i].run == section_f64)
-      printf("  This isn't the digest test/f64/f64_revisions.h has for GEOM_F64_REVISION %d. If the\n"
-             "  results are meant to change, raise GEOM_F64_REVISION and add the new digest there.\n",
-             GEOM_F64_REVISION);
-#endif
+    if (!ok)
+      printf("  This isn't the digest %s has for %s %d. If the results are meant to\n"
+             "  change, raise %s and add the new digest there.\n",
+             sections[i].list, sections[i].macro, sections[i].revision, sections[i].macro);
   }
   printf("geom determinism: %s\n", bad ? "FAILED" : "all digests match");
   return bad ? 1 : 0;

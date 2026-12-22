@@ -39,11 +39,20 @@
  * major << 16 | minor << 8 | patch for comparisons, and geom_version() returns the number the
  * library was compiled with, which differs from the header's if the two are out of step. */
 #define GEOM_VERSION_MAJOR 2
-#define GEOM_VERSION_MINOR 0
+#define GEOM_VERSION_MINOR 1
 #define GEOM_VERSION_PATCH 0
-#define GEOM_VERSION "2.0.0"
+#define GEOM_VERSION "2.1.0"
 /* No casts, so it works in #if as well as in C. */
 #define GEOM_VERSION_NUMBER (GEOM_VERSION_MAJOR * 65536 + GEOM_VERSION_MINOR * 256 + GEOM_VERSION_PATCH)
+
+/* Which results the float functions give: everything this header includes, but not the fx, f64 and
+ * gamefloat modules. It goes up by one whenever any of them returns something different for any
+ * input, fixes included, and stays put for changes that keep every result and for new functions.
+ * Two programs with the same revision get the same results, so networked peers can compare it and
+ * replays can record it. The one exception is the sign and payload of a NaN, which the hardware
+ * picks. fx and f64 have their own, GEOM_FX_REVISION and GEOM_F64_REVISION. A plain integer,
+ * usable in #if. */
+#define GEOM_F32_REVISION 1
 
 #ifdef __cplusplus
 extern "C" {

@@ -28,6 +28,12 @@
 extern "C" {
 #endif
 
+/* Which results this build of the module gives. It goes up by one whenever any function returns a
+ * different value for any argument, and stays put for changes that keep every value and for new
+ * functions, so networked peers can compare it and replays can record it, as with
+ * GEOM_F32_REVISION and GEOM_F64_REVISION. A plain integer, usable in #if. */
+#define GEOM_FX_REVISION 1
+
 /* One turn, a quarter turn and 1.0, in the module's units. */
 #define GEOM_FX_TURN 65536
 #define GEOM_FX_QUARTER 16384

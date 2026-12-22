@@ -344,7 +344,8 @@ patterns of the results with FNV-1a, in six sections: trig; vectors, matrices an
 shapes and queries; sweeps; the grid; and exp2. The trig section alone covers 2^20 bit patterns spread over all
 floats and 2^19 evenly spaced arguments. Inputs come from integer arithmetic only, with one
 random draw per statement, since C doesn't fix the order a call's arguments are evaluated in.
-NaNs are hashed as one value. The expected digests are checked into the test.
+NaNs are hashed as one value. The expected digests are in `test/revisions.h` and
+`test/f64/f64_revisions.h`.
 
 With `GEOM_FX` on (the default) a section called `fx` hashes the fx functions
 over every angle in a turn, every exp2 input in [-18, 16) and 2^16 int32 values
@@ -375,9 +376,26 @@ fused instructions in it.
 The Wii run was in Dolphin only. Dolphin emulates Broadway's FPU closely, but a run on a real
 Wii would settle it.
 
-If a change to geom is meant to change results, update the digests in `test/determinism.c` from
-one platform and confirm the others match the new values. For the f64 section, raise
-`GEOM_F64_REVISION` and add its digest to `test/f64/f64_revisions.h` instead of replacing one.
+If a change to geom is meant to change results, raise the revision below, add the new digests
+from one platform and confirm the others match them.
+
+### Revisions
+
+Programs that have to agree on every result, such as peers in a networked game, can compare these
+when they connect, and a replay can record them:
+
+| Number | Header | Covers | Digests |
+| --- | --- | --- | --- |
+| `GEOM_F32_REVISION` | `geom/geom.h` | every float function `geom/geom.h` includes | `test/revisions.h` |
+| `GEOM_FX_REVISION` | `geom/fx/fx.h` | the fx module | `test/revisions.h` |
+| `GEOM_F64_REVISION` | `geom/f64/f64.h` | the f64 module | `test/f64/f64_revisions.h` |
+
+Each goes up by one when any of its functions gives a different result for any input, and stays put
+otherwise, new functions included. The digest test fails when results change and the number
+doesn't. The digests are samples (fx's sine and cosine apart, where every angle is covered), so
+anyone changing the arithmetic raises the number unless they can show that no result moves. The sign and payload
+of a NaN from the float functions aren't covered, since the hardware picks them. gamefloat has no
+number: its results are fixed by the engine it reproduces.
 
 ## Building
 
