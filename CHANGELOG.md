@@ -22,11 +22,18 @@ is still 1.
 - The options `GEOM_FX`, `GEOM_F64` and `GEOM_GAMEFLOAT` are gone, with the macros of the same names.
 - `GEOM_F32_REVISION` covers only the functions that are still here; samebits has
   `SB_F32_REVISION` for the float functions that moved. The digests for each part are 2.1.0's.
-- `GEOM_WII_ROOT` covers geom's square roots only; samebits 1.0.1 has the sine and cosine speedups and its own `SB_WII_ROOT`.
+- `GEOM_WII_ROOT` covers geom's square roots only; samebits has the sine and cosine speedups and its own `SB_WII_ROOT`.
 - `docs/migrating-3.md` lists every old name with the new one, and `scripts/migrate3.py` renames
   them in a folder of C and C++ files.
 - `scripts/run_wii.sh` only builds when `WII_RUN` isn't set, and takes its alignment scan from
   `WII_ALIGN_SCAN`.
+
+## 2.1.2 (2026-12-22)
+
+No result changes.
+
+- `GEOM_WII_ROOT` is on by default. On a Wii, the square root from the processor's estimate gave
+  `sqrtf`'s bits for every float in [1, 4) and for 300,000 others.
 
 ## 2.1.1 (2026-12-22)
 

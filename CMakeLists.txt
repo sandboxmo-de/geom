@@ -47,9 +47,8 @@ add_library(geom STATIC ${GEOM_SOURCES})
 target_include_directories(geom PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/include)
 target_compile_options(geom PUBLIC ${GEOM_FP_FLAGS})
 target_link_libraries(geom PUBLIC samebits)
-# A faster square root for the Wii with sqrtf's exact results (src/root.h). Off until root_check has passed on a console:
-# in Dolphin it has.
-option(GEOM_WII_ROOT "Wii: work out square roots from the processor's estimate" OFF)
+# A faster square root for the Wii with sqrtf's exact results (src/root.h). root_check has passed on a console and in Dolphin.
+option(GEOM_WII_ROOT "Wii: work out square roots from the processor's estimate" ON)
 if(GEOM_WII_ROOT)
   target_compile_definitions(geom PRIVATE GEOM_WII_ROOT=1)
 endif()
