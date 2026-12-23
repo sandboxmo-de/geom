@@ -5,6 +5,13 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits, and so does removing a function. A fix that changes no result raises
 the patch number.
 
+## 2.1.2 (2026-12-22)
+
+No result changes.
+
+- `GEOM_WII_ROOT` is on by default. On a Wii, the square root from the processor's estimate gave
+  `sqrtf`'s bits for every float in [1, 4) and for 300,000 others.
+
 ## 2.1.1 (2026-12-22)
 
 No result changes.

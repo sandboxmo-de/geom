@@ -40,8 +40,8 @@
  * library was compiled with, which differs from the header's if the two are out of step. */
 #define GEOM_VERSION_MAJOR 2
 #define GEOM_VERSION_MINOR 1
-#define GEOM_VERSION_PATCH 1
-#define GEOM_VERSION "2.1.1"
+#define GEOM_VERSION_PATCH 2
+#define GEOM_VERSION "2.1.2"
 /* No casts, so it works in #if as well as in C. */
 #define GEOM_VERSION_NUMBER (GEOM_VERSION_MAJOR * 65536 + GEOM_VERSION_MINOR * 256 + GEOM_VERSION_PATCH)
 
