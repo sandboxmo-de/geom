@@ -211,18 +211,20 @@ triangles. The program checks that all the queries return the same lists in the 
 The test's copy calls `geom_aabb_from_points` and `geom_aabb_overlap` for each entry. world.c
 may compile to something tighter, so the program also times the stamp loop with that test
 written out in place. Nanoseconds per box, best of 7 passes on macOS arm64 (Apple Clang, -O3),
-and best of 5 over 20,000 boxes in Dolphin (`scripts/run_wii.sh 600 geom_bench_grid_wii`):
+and best of 5 over 20,000 boxes on a Wii and in Dolphin (`scripts/run_wii.sh 600 geom_bench_grid_wii`).
+The Wii column was measured with geom 0.2.1; two runs a day apart agreed to within 1 ns.
 
-| Query | macOS arm64 | Wii in Dolphin |
-| --- | ---: | ---: |
-| `geom_grid_box` | 335 | 4,400 |
-| stamp loop, as in `test_grid.c` | 740 | 29,000 |
-| stamp loop, box test in place | 270 | 2,160 |
+| Query | macOS arm64 | Wii | Wii in Dolphin |
+| --- | ---: | ---: | ---: |
+| `geom_grid_box` | 335 | 9,076 | 4,400 |
+| stamp loop, as in `test_grid.c` | 740 | 32,865 | 29,000 |
+| stamp loop, box test in place | 270 | 7,484 | 2,160 |
 
 Dolphin advances the Wii's time base by its own count of emulated cycles. It doesn't model
 Broadway's caches or pipeline, and this mesh (1.8 MB of triangles) is far bigger than
-Broadway's 256 KB L2, so the Dolphin column is closer to an instruction count than a time. Only
-the ordering in it means much.
+Broadway's 256 KB L2, so the Dolphin column is closer to an instruction count than a time. On the
+Wii, waiting for memory takes a large share of every query, and `geom_grid_box` is about 20% behind
+the in-place stamp loop where Dolphin has it at twice the time.
 
 `geom_grid_box` tests each entry against the box first and only then checks whether the
 triangle belongs to an earlier cell. That check is free in the box's first row and column,
