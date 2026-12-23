@@ -24,6 +24,8 @@ goalmath isn't published yet. A project that uses gamefloat and doesn't have it 
    `local`, `.git`, `_deps` and `build*` alone.
 3. Change the build files by hand. The script lists the lines that need it, along with anything in
    the C files it couldn't settle.
+   geom adds samebits itself when no `samebits` target exists yet, so CMake then builds `libsamebits.a`
+   in geom's part of the build folder. A script that links that file by its path has to follow it.
 
 | If your code uses | It needs |
 | --- | --- |
