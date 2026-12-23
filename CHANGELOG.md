@@ -5,7 +5,7 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits, and so does removing a function. A fix that changes no result raises
 the patch number.
 
-## 3.0.0 (unreleased)
+## 3.0.0
 
 geom is split into three libraries. No function returns anything different, and `GEOM_F32_REVISION`
 is still 1.
@@ -15,7 +15,7 @@ is still 1.
   `samebits/samebits.h`, `samebits/fx.h` and `samebits/f64.h`. `GEOM_F64_REVISION` is
   `SB_F64_REVISION`, still 2, and `GEOM_FX_REVISION` is `SB_FX_REVISION`, still 1.
 - The gamefloat module moved to a new library, goalmath, where `geom_gf_v_dot` is `gm_v_dot` and
-  `GeomGfVec4` is `GmVec4`.
+  `GeomGfVec4` is `GmVec4`. goalmath isn't published yet, so a project that uses gamefloat can stay on geom 2.1.
 - What's left in geom is types, vec, mat4, quat, shapes, query, sweep and grid. It links samebits,
   which it looks for beside its own folder or in `SAMEBITS_DIR`, and uses an existing `samebits`
   target when the project has one. `geom/geom.h` doesn't include samebits's headers.

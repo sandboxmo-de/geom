@@ -14,6 +14,8 @@ are what changes.
 
 ## What to do
 
+goalmath isn't published yet. A project that uses gamefloat and doesn't have it can stay on geom 2.1.
+
 1. Put samebits beside geom, and goalmath too if you used gamefloat. A project that links geom only
    for the moved functions can link samebits or goalmath and drop geom.
 2. Run `python3 -I scripts/migrate3.py --dry-run FOLDER` from geom, and then without `--dry-run`. It
