@@ -5,6 +5,21 @@ an existing function returns, and so to a determinism digest, raises the major n
 code that replays recorded inputs depends on those bits, and so does removing a function. A fix that changes no result raises
 the patch number.
 
+## 3.1.0
+
+New functions only. The four digests from 3.0.0 are the same, and `GEOM_F32_REVISION` is still 1.
+
+- `geom/mover.h`, rigid objects that move during a step, given as a pose at each end of it.
+  `geom_mover_displacement` and `geom_mover_carry_point` carry a character that stands on one,
+  `geom_mover_carry_dir` does the same for a direction, and `geom_sweep_sphere_mover` sweeps a sphere
+  against its triangles, including a sphere that stands still. `geom_mover_pose_is_rigid` says
+  whether the sweep can use a pose.
+- `geom/slide.h`: `geom_slide_sphere` moves a sphere-shaped character and slides it along what it
+  hits. The world is a callback, so it can mix triangles, a grid and moving objects.
+- `geom/kinds.h`, spheres with bits for what they are and what they look for. `geom_kinds_touching`
+  lists the ones a sphere touches, and `geom_kinds_pairs` every pair where one finds the other.
+- Three determinism digest sections for them.
+
 ## 3.0.0
 
 geom is split into three libraries. No function returns anything different, and `GEOM_F32_REVISION`

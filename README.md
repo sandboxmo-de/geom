@@ -1,9 +1,10 @@
 # geom
 
 Vectors and collision in C99 that give the same bits on every platform. geom has vectors, 4x4
-matrices, quaternions, shape tests, sphere sweeps against triangles, and a uniform grid over
-static triangles. It was written for the Sandbox framework's core and is meant for any project that
-needs a simulation to replay identically on macOS, Windows, Linux, the Wii and the web.
+matrices, quaternions, shape tests, sphere sweeps against still and moving triangles, a slide for
+sphere-shaped characters, and a uniform grid over static triangles. It was written for the Sandbox
+framework's core and is meant for any project that needs a simulation to replay identically on
+macOS, Windows, Linux, the Wii and the web.
 
 geom doesn't allocate and has no global state. It needs the C library's `sqrtf` and the samebits
 library, whose sine, cosine, tangent and arctangent are under geom's rotations. It compiles as C99
@@ -49,11 +50,17 @@ its functions.
 | `query.h` | `geom_ray_tri`, `geom_segment_tri`, `geom_ray_aabb`, `geom_segment_aabb`, `geom_closest_point_tri`, `geom_sphere_tri` |
 | `sweep.h` | `geom_sweep_sphere_tri`, `_tris` (an array), `_mesh` (vertices and indices), `_list` (strided records and an index list, such as `sbx_world_tris_in_box`'s output over `sbx_world_static`'s array), `geom_sweep_sphere_sphere` |
 | `grid.h` | `geom_grid_refs_needed`, `geom_grid_build` into caller memory, `geom_grid_box`, `geom_grid_path` (a segment or swept sphere), `geom_grid_ray`, `geom_grid_sweep_sphere` |
+| `mover.h` | Rigid objects with a pose at each end of a step: `geom_mover_displacement`, `geom_mover_carry_point`, `geom_mover_carry_dir`, `geom_mover_pose_is_rigid`, `geom_sweep_sphere_mover` |
+| `slide.h` | `geom_slide_sphere`: collide and slide in one call, against a world given as a sweep callback |
+| `kinds.h` | Spheres with bits for what they are and what they look for: `geom_kinds_touching`, `geom_kinds_pairs` |
 
 A sweep returns the earliest time of impact in [0, 1], the contact point, the unit normal from
 the contact toward the sphere's center, which triangle, and which feature of it (face, edge or
 corner). A sphere that starts out touching a triangle is a hit at t = 0, flagged
 `started_inside`, unless it's moving away from it.
+
+`geom_sweep_sphere_mover` is exact for objects that slide and an approximation for ones that turn;
+`geom/mover.h` has the bound on its error. `geom/slide.h` lists what a slide guarantees.
 
 ## Determinism
 
@@ -67,14 +74,14 @@ geom gives identical results only when no multiply and add are fused into one ro
 | clang-cl | `/clang:-ffp-contract=off` |
 | MSVC | `/fp:precise` (the default), and never `/fp:contract` or `/fp:fast` |
 
-geom's CMake target sets the right one as a PUBLIC compile option, so it applies to geom's
-sources and to every target that links geom. **If you compile geom's `.c` files into your own
-project without its CMake target, you must add the flag yourself.** Without it, GCC fuses by
-default in its GNU modes, and Clang does on ARM. A fused multiply-add on the Wii or on arm64
-then changes the results, and the determinism digests stop matching. Building by hand with
-`-ffp-contract=fast` changes all four digests on macOS arm64. Never build geom with `-ffast-math` or
-anything that implies it. The MSVC line hasn't been tested, since no MSVC is at hand; the
-Windows build here uses llvm-mingw's Clang.
+geom's CMake target sets the right one as a PUBLIC compile option, so it applies to geom's sources
+and to every target that links geom. **If you compile geom's `.c` files into your own project
+without its CMake target, you must add the flag yourself.** Without it, GCC fuses by default in its
+GNU modes, and Clang does on ARM. A fused multiply-add on the Wii or on arm64 then changes the
+results, and the determinism digests stop matching. Building by hand with `-ffp-contract=fast`
+changes every digest but the last on macOS arm64. Never build geom with `-ffast-math` or anything
+that implies it. The MSVC line hasn't been tested, since no MSVC is at hand; the Windows build here
+uses llvm-mingw's Clang.
 
 ### Floating-point environment
 
@@ -86,22 +93,22 @@ With NI left set, results that go through a denormal differ from the other platf
 ### The digest test
 
 `test/determinism.c` runs every function over a large fixed set of inputs and hashes the bit
-patterns of the results with FNV-1a, in four sections: vectors, matrices and quaternions; shapes and
-queries; sweeps; and the grid. Inputs come from integer arithmetic only, with one random draw per
-statement, since C doesn't fix the order a call's arguments are evaluated in. NaNs are hashed as one
-value. The expected digests are in `test/revisions.h`. samebits has a digest test of its own for the
-functions in it.
+patterns of the results with FNV-1a, in seven sections: vectors, matrices and quaternions; shapes
+and queries; sweeps; the grid; moving objects; slides; and spheres by kind. Inputs come from integer
+arithmetic only, with one random draw per statement, since C doesn't fix the order a call's
+arguments are evaluated in. NaNs are hashed as one value. The expected digests are in
+`test/revisions.h`. samebits has a digest test of its own for the functions in it.
 
 | Platform | Compiler | How it ran | Result |
 | --- | --- | --- | --- |
 | macOS arm64 | Apple Clang 21 | ctest, debug and release, and with the address and undefined-behavior sanitizers | all match |
 | macOS x86_64 | Apple Clang 21 | ctest under Rosetta | all match |
 | Windows x64 | llvm-mingw Clang | ctest, every program under CrossOver | all match |
+| Linux arm64 | GCC 14.2 | ctest in Docker, at `-O0`, `-O2` and `-O3 -flto` | all match |
+| Wii | devkitPPC GCC | the digest test, in headless Dolphin | all match |
 | WebAssembly | Emscripten 6.0.13 | ctest under node | all match |
 
-3.0.0 hasn't been run on Linux or the Wii. geom 2 gave these digests on Linux arm64 (GCC 14.2) and,
-in headless Dolphin, on the Wii, and 3.0.0's machine code for the Wii is the same as 2.1.0's.
-Dolphin emulates Broadway's FPU closely, but a run on a real Wii would settle it.
+The table is for 3.1.0. Dolphin emulates Broadway's FPU closely, but a run on a real Wii would settle it.
 
 If a change to geom is meant to change results, raise the revision below, add the new digests
 from one platform and confirm the others match them.

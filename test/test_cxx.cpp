@@ -6,6 +6,10 @@
 #include <cstdio>
 #include <cstring>
 
+static int sweep_one(void* user, GeomVec3 center, float radius, GeomVec3 move, GeomSweepHit* out) {
+  return geom_sweep_sphere_tri(center, radius, move, static_cast<const GeomTri*>(user), out);
+}
+
 int main() {
   int failures = 0;
   GeomVec3 a = geom_v3(1, 2, 3);
@@ -37,6 +41,21 @@ int main() {
   if (geom_grid_build(&d, cells, refs, 8, &g) != GEOM_GRID_OK) failures++;
   GeomGridRayHit rh;
   if (!geom_grid_ray(&g, geom_v3(0, 1, 0), geom_v3(0, -1, 0), 0, &rh) || rh.t != 0.5f) failures++;
+  // the same floor as an object that rises by 10 m under a standing sphere, then a slide onto it
+  GeomMat4 low, high;
+  geom_mat4_translation(geom_v3(0, -5, 0), &low);
+  geom_mat4_translation(geom_v3(0, 5, 0), &high);
+  if (geom_mover_displacement(&low, &high, a).y != 10) failures++;
+  if (!geom_sweep_sphere_mover(geom_v3(0, 0, 0), 1, geom_v3(0, 0, 0), &low, &high, &t, sizeof t, NULL, 1, &h) ||
+      h.t != 0.4f)
+    failures++;
+  GeomSlideResult slid;
+  if (geom_slide_sphere(NULL, geom_v3(0, 5, 0), 1, geom_v3(0, -10, 0), sweep_one, &t, NULL, 0, &slid) != 1 ||
+      slid.touched != GEOM_SLIDE_FLOOR || slid.center.y < 1 || slid.center.y > 1.01f)
+    failures++;
+  GeomKindSphere ks[2] = {{{{0, 0, 0}, 1}, 1, 0}, {{{1, 0, 0}, 1}, 0, 1}};
+  GeomKindPair pair;
+  if (geom_kinds_pairs(ks, sizeof ks[0], 2, &pair, 1) != 1 || pair.found != GEOM_KINDS_B_FINDS_A) failures++;
   std::printf("test_cxx: %s\n", failures ? "failed" : "ok");
   return failures ? 1 : 0;
 }

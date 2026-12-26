@@ -13,7 +13,7 @@
 
 #include "geom/geom.h"
 
-enum { F32_SECTIONS = 4 };
+enum { F32_SECTIONS = 7 };
 
 typedef struct F32Revision {
   int revision;
@@ -25,7 +25,10 @@ static const F32Revision f32_revisions[] = {
      {0x92c3e13a107162aaull,   /* vec, mat4 and quat */
       0x595babc338672525ull,   /* shapes and queries */
       0x1bbf17d9c75b19c8ull,   /* sweeps */
-      0x69faef0743461e2full}}, /* grid */
+      0x69faef0743461e2full,   /* grid */
+      0xd028307e36333976ull,   /* moving objects */
+      0x3aeb197712b7e772ull,   /* slides */
+      0x9143c48e6921bfeaull}}, /* spheres by kind */
 };
 
 #define F32_REVISION_COUNT ((int)(sizeof f32_revisions / sizeof f32_revisions[0]))

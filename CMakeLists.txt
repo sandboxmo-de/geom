@@ -24,6 +24,9 @@ set(GEOM_SOURCES
   src/query.c
   src/sweep.c
   src/grid.c
+  src/mover.c
+  src/slide.c
+  src/kinds.c
   src/version.c)
 
 # samebits has the trigonometry. A project that has already added it keeps its own; otherwise it

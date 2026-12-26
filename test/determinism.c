@@ -261,6 +261,128 @@ static void section_grid(Hash* s) {
   }
 }
 
+static void pose_rand(Hash* s, GeomMat4* out) {
+  GeomVec3 axis = vrand(s, -1, 1);
+  float angle = frand(s, -4, 4);
+  GeomVec3 t = vrand(s, -6, 6);
+  geom_mat4_from_trs(t, geom_quat_from_axis_angle(axis, angle), geom_v3(1, 1, 1), out);
+}
+
+static void section_mover(Hash* s) {
+  static GeomTri tris[32];
+  for (int round = 0; round < 1500; round++) {
+    for (int k = 0; k < 32; k++) {
+      tris[k] = tri_rand(s, -6, 6);
+      if (k % 9 == 0) tris[k].v[2] = tris[k].v[1]; /* degenerate */
+    }
+    GeomMat4 from, to, turn;
+    pose_rand(s, &from);
+    if (round % 3 == 0) {
+      /* sliding only */
+      to = from;
+      to.m[12] += frand(s, -4, 4);
+      to.m[13] += frand(s, -4, 4);
+    } else if (round % 3 == 1) {
+      /* a small turn */
+      geom_mat4_rotation_y(frand(s, -0.2f, 0.2f), &turn);
+      geom_mat4_mul_affine(&turn, &from, &to);
+    } else {
+      pose_rand(s, &to);
+    }
+    if (round % 50 == 49) to.m[0] *= 1.5f; /* not rigid */
+    hash_u32(s, (uint32_t)geom_mover_pose_is_rigid(&to));
+    for (int j = 0; j < 20; j++) {
+      GeomVec3 c = vrand(s, -10, 10), m = vrand(s, -8, 8);
+      float r = frand(s, 0, 1);
+      if (j % 5 == 0) m = geom_v3_zero();
+      hash_v3(s, geom_mover_displacement(&from, &to, c));
+      hash_v3(s, geom_mover_carry_point(&from, &to, c));
+      hash_v3(s, geom_mover_carry_dir(&from, &to, m));
+      GeomSweepHit h;
+      memset(&h, 0, sizeof h);
+      int hit = geom_sweep_sphere_mover(c, r, m, &from, &to, tris, sizeof(GeomTri), NULL, 32, &h);
+      hash_hit(s, hit, &h);
+    }
+  }
+}
+
+typedef struct SlideWorld {
+  GeomTri tris[48];
+} SlideWorld;
+
+static int slide_sweep(void* user, GeomVec3 center, float radius, GeomVec3 move, GeomSweepHit* out) {
+  return geom_sweep_sphere_tris(center, radius, move, ((const SlideWorld*)user)->tris, 48, out);
+}
+
+static void section_slide(Hash* s) {
+  static SlideWorld w;
+  for (int round = 0; round < 400; round++) {
+    for (int k = 0; k < 48; k++) w.tris[k] = tri_rand(s, -6, 6);
+    /* a floor under everything */
+    w.tris[0] = geom_tri(geom_v3(-40, -3, -40), geom_v3(0, -3, 60), geom_v3(40, -3, -40));
+    GeomSlideParams p;
+    memset(&p, 0, sizeof p);
+    p.struct_size = (uint32_t)sizeof p;
+    if (round & 1) p.flags = GEOM_SLIDE_VERTICAL_WALLS;
+    if (round & 2) {
+      p.up = vrand(s, -1, 1);
+      p.floor_cos = 0.5f;
+      p.ceiling_cos = -0.25f;
+      p.skin = 0.01f;
+      p.max_sweeps = 5;
+    }
+    for (int j = 0; j < 10; j++) {
+      GeomVec3 c = vrand(s, -5, 5), m = vrand(s, -2, 2);
+      float r = frand(s, 0, 0.6f);
+      if (j == 9) m = geom_v3_zero();
+      for (int step = 0; step < 6; step++) {
+        GeomSlideResult res;
+        GeomSlideContact con[8];
+        uint32_t n = geom_slide_sphere(&p, c, r, m, slide_sweep, &w, con, 8, &res);
+        hash_u32(s, n);
+        for (uint32_t i = 0; i < n && i < 8; i++) {
+          hash_hit(s, 1, &con[i].hit);
+          hash_v3(s, con[i].center);
+          hash_u32(s, con[i].kind);
+        }
+        hash_v3(s, res.center);
+        hash_v3(s, res.moved);
+        hash_v3(s, res.left);
+        hash_u32(s, res.touched | (res.sweeps << 8));
+        hash_v3(s, res.floor.hit.normal);
+        c = res.center;
+      }
+    }
+  }
+}
+
+static void section_kinds(Hash* s) {
+  static GeomKindSphere recs[100];
+  static GeomKindPair pairs[4950];
+  uint32_t found[100];
+  for (int round = 0; round < 200; round++) {
+    for (int k = 0; k < 100; k++) {
+      recs[k].sphere.center = vrand(s, -10, 10);
+      recs[k].sphere.radius = frand(s, 0, 3);
+      recs[k].kinds = next(s) >> 29;
+      recs[k].wants = next(s) >> 29;
+    }
+    uint32_t n = geom_kinds_pairs(recs, sizeof recs[0], 100, pairs, 4950);
+    hash_u32(s, n);
+    for (uint32_t i = 0; i < n; i++) {
+      hash_u32(s, pairs[i].a);
+      hash_u32(s, pairs[i].b);
+      hash_u32(s, pairs[i].found);
+    }
+    GeomSphere sp;
+    sp.center = vrand(s, -10, 10);
+    sp.radius = frand(s, 0, 6);
+    n = geom_kinds_touching(sp, 5u, recs, sizeof recs[0], 100, found, 100);
+    hash_u32(s, n);
+    for (uint32_t i = 0; i < n; i++) hash_u32(s, found[i]);
+  }
+}
+
 /* The digest listed for a section's current revision, or 0 when its list doesn't end with that
  * revision or isn't numbered 1, 2, 3 and so on. */
 static uint64_t expected_f32(int section) {
@@ -281,6 +403,9 @@ static const Section sections[] = {
     {"shapes and queries", section_query, 0x9E3779BBu},
     {"sweeps", section_sweep, 0x9E3779BCu},
     {"grid", section_grid, 0x9E3779BDu},
+    {"moving objects", section_mover, 0x9E3779BEu},
+    {"slides", section_slide, 0x9E3779BFu},
+    {"spheres by kind", section_kinds, 0x9E3779C0u},
 };
 
 int geom_determinism_run(int print_all) {
